@@ -41,7 +41,7 @@ class LLMFallbackEngine {
     try {
       const result = await Promise.race([
         this._callProvider(apiKey, messageText, customerName, language),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('LLM_TIMEOUT')), 3000))
+        new Promise((_, reject) => setTimeout(() => reject(new Error('LLM_TIMEOUT')), 2000))
       ]);
       return result;
     } catch (err) {
@@ -58,7 +58,7 @@ class LLMFallbackEngine {
   }
 
   async _callGemini(apiKey, text, customerName, language) {
-    const model = config.llmModelName || 'gemini-2.0-flash';
+    const model = config.llmModelName || 'gemini-3.5-flash';
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
     const prompt = `${SYSTEM_PROMPT}\n\nCustomer Name: ${customerName}\nCustomer Language: ${language}\nUser Message: "${text}"`;
@@ -67,8 +67,11 @@ class LLMFallbackEngine {
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: {
         temperature: 0.1,
-        maxOutputTokens: 150,
-        responseMimeType: 'application/json'
+        maxOutputTokens: 1000,
+        responseMimeType: 'application/json',
+        thinkingConfig: {
+          thinkingBudget: 0
+        }
       }
     });
 
@@ -76,7 +79,7 @@ class LLMFallbackEngine {
       const req = https.request(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
-        timeout: 3000
+        timeout: 2000
       }, (res) => {
         let body = '';
         res.on('data', chunk => body += chunk);
@@ -186,7 +189,7 @@ class LLMFallbackEngine {
       return {
         intent: 'cancellation_policy',
         entities: { dish: null, quantity: null, order_id: null, address: null },
-        reply: '⏱️ FoodWala offers a 60-second instant cancellation window after placing an order before the kitchen starts preparation. UPI refunds are processed within 2-4 hours.',
+        reply: '📋 *FoodWala Cancellation Policy (Instant Cancellation):*\n\nOrders can be cancelled free of charge within *60 seconds* of placement for a *100% instant refund* before the restaurant begins preparation. Once confirmed and in preparation, cancellations cannot be accepted to prevent food wastage.',
         confidence: 0.95
       };
     }

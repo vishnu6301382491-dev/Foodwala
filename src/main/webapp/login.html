@@ -535,19 +535,19 @@
   <script src="./firebase-config.js"></script>
   <!-- API & Areas -->
   <!-- FoodWala Architecture: Config & Adapters -->
-  <script src="./js/config.js?v=20261102_02"></script>
-  <script src="./js/adapters/mockAdapter.js?v=20261102_02"></script>
-  <script src="./js/adapters/liveAdapter.js?v=20261102_02"></script>
-  <script src="./js/api.js?v=20261102_02"></script>
+  <script src="./js/config.js?v=20261215_01"></script>
+  <script src="./js/adapters/mockAdapter.js?v=20261215_01"></script>
+  <script src="./js/adapters/liveAdapter.js?v=20261215_01"></script>
+  <script src="./js/api.js?v=20261215_01"></script>
   <script src="./js/emailService.js?v=20261022_05"></script>
-  <script src="./js/google-auth.js?v=20261102_02"></script>
-  <script src="./js/facebook-auth.js?v=20261102_02"></script>
+  <script src="./js/google-auth.js?v=20261215_01"></script>
+  <script src="./js/facebook-auth.js?v=20261215_01"></script>
   <script src="./js/areas.js?v=20261022_05" defer></script>
   <!-- Bootstrap 5 JS Bundle -->
   <script src="./assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
   <!-- Core FoodWala JS -->
   <script src="./js/ui.js?v=20261022_05" defer></script>
-  <script src="./js/app.js?v=20261102_02"></script>
+  <script src="./js/app.js?v=20261215_01"></script>
 
   <script>
     document.addEventListener('DOMContentLoaded', () => {
@@ -1052,20 +1052,32 @@
       });
 
       // 4. Complete Registration (New Mobile User)
-      document.getElementById('mobile-register-form').addEventListener('submit', (e) => {
+      document.getElementById('mobile-register-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = document.getElementById('reg-mobile-name').value.trim();
         const email = document.getElementById('reg-mobile-email').value.trim();
         const address = document.getElementById('reg-mobile-address').value.trim();
+        const submitBtn = e.target.querySelector('button[type="submit"]');
 
         if (!name) {
           FoodWalaApp.showToast('Please enter your full name.', 'warning');
           return;
         }
 
-        const newUser = FoodWalaApp.Auth.registerWithMobile(activeMobilePhone, name, email, address);
-        FoodWalaApp.showToast(`Welcome to FoodWala, ${newUser.name}!`, 'success');
-        handlePostLoginNavigation(newUser);
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          const newUser = await FoodWalaApp.Auth.registerWithMobile(activeMobilePhone, name, email, address);
+          if (!newUser) {
+            FoodWalaApp.showToast('Unable to complete mobile registration. Please try again.', 'danger');
+            return;
+          }
+          FoodWalaApp.showToast(`Welcome to FoodWala, ${newUser.name}!`, 'success');
+          handlePostLoginNavigation(newUser);
+        } catch (err) {
+          FoodWalaApp.showToast('Registration error: ' + (err.message || 'Please try again.'), 'danger');
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
+        }
       });
 
       // 5. Back to Phone Number

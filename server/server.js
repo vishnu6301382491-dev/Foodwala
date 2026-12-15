@@ -183,11 +183,6 @@ async function authenticateUser(req, res, next) {
     }
   }
 
-  // Fallback support for local sessions
-  if (!userId && req.headers['x-user-id']) {
-    userId = parseInt(req.headers['x-user-id'], 10);
-  }
-
   if (!userId) {
     req.user = null;
     return next();
@@ -254,6 +249,69 @@ function requireRestaurant(req, res, next) {
 
 app.use(authenticateUser);
 
+/**
+ * Centralized Login Audit Helper
+ * Records every auth attempt (success, registration, Google, Facebook, OTP, failed, locked, unknown user)
+ * safely with length truncation and explicit diagnostic warnings.
+ */
+function getClientIp(req) {
+  try {
+    const fwd = req && req.headers && req.headers['x-forwarded-for'];
+    if (fwd && typeof fwd === 'string') {
+      return fwd.split(',')[0].trim().slice(0, 45);
+    }
+    return String((req && req.ip) || '127.0.0.1').slice(0, 45);
+  } catch (e) {
+    return '127.0.0.1';
+  }
+}
+
+async function recordLoginHistory({ userId = null, status = 'SUCCESS', req = null, identifier = '', method = '', details = '' }) {
+  const safeIp = getClientIp(req);
+  const safeStatus = String(status || 'SUCCESS').toUpperCase().slice(0, 20);
+  const rawUa = (req && req.headers && req.headers['user-agent']) ? String(req.headers['user-agent']) : '';
+  const safeUa = rawUa.slice(0, 255);
+
+  if (userId) {
+    try {
+      await db.execute(
+        'INSERT INTO login_history (user_id, ip_address, user_agent, status) VALUES (?, ?, ?, ?)',
+        [userId, safeIp, safeUa, safeStatus]
+      );
+    } catch (err) {
+      console.warn(`[Login Audit Warning] Failed inserting login_history (${safeStatus}, user=${userId}):`, err.message);
+    }
+  }
+
+  // Record unknown-user or locked attempts (or detailed context) in activity_log so nothing is ever lost
+  if (!userId && safeStatus === 'UNKNOWN_USER') {
+    try {
+      const safeId = String(identifier || 'unknown').slice(0, 120);
+      const safeDetails = JSON.stringify({
+        identifier: safeId,
+        method: method || 'password',
+        userAgent: safeUa.slice(0, 180),
+        reason: details || 'Account not found'
+      });
+      await db.execute(
+        'INSERT INTO activity_log (user_id, action, details, ip_address) VALUES (NULL, ?, ?, ?)',
+        ['LOGIN_UNKNOWN_USER', safeDetails, safeIp]
+      );
+    } catch (err) {
+      console.warn('[Login Audit Warning] Failed inserting LOGIN_UNKNOWN_USER activity_log:', err.message);
+    }
+  } else if (userId && safeStatus === 'LOCKED') {
+    try {
+      await db.execute(
+        'INSERT INTO activity_log (user_id, action, details, ip_address) VALUES (?, ?, ?, ?)',
+        [userId, 'LOGIN_LOCKED', details || 'Login attempt while account locked', safeIp]
+      );
+    } catch (err) {
+      console.warn('[Login Audit Warning] Failed inserting LOGIN_LOCKED activity_log:', err.message);
+    }
+  }
+}
+
 // =======================================================================
 // WHATSAPP CLOUD API & AI CUSTOMER SUPPORT WEBHOOKS
 // =======================================================================
@@ -264,6 +322,7 @@ app.use('/webhook', whatsappWebhook);
 app.use('/api/whatsapp', whatsappWebhook);
 app.use('/api/webhook/whatsapp', whatsappWebhook);
 app.use('/api/support', whatsappWebhook);
+app.use('/api/payment', require('./routes/payment'));
 
 // =======================================================================
 // 1. HEALTH & DIAGNOSTIC ENDPOINTS
@@ -452,8 +511,8 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
     const hashedPassword = await hashPassword(password);
 
     let userRole = 'customer';
-    if (role && ['customer', 'partner', 'restaurant', 'admin'].includes(role.toLowerCase())) {
-      userRole = role.toLowerCase();
+    if (role && ['customer', 'partner', 'restaurant'].includes(String(role).toLowerCase())) {
+      userRole = String(role).toLowerCase();
     }
 
     // Insert user into fudwala.user via Prepared Statement
@@ -497,13 +556,22 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
       }
     }
 
-    // Log Activity
+    // Log Activity & Login History (registration auto-signs in user)
     try {
       await db.execute(
         'INSERT INTO activity_log (user_id, action, details, ip_address) VALUES (?, ?, ?, ?)',
-        [newUserId, 'USER_REGISTER', `New user registered with phone ${normalizedPhone}`, req.ip]
+        [newUserId, 'USER_REGISTER', `New user registered (${userRole}) with phone ${normalizedPhone}`, getClientIp(req)]
       );
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[Register Activity Log Warning]:', e.message);
+    }
+    await recordLoginHistory({
+      userId: newUserId,
+      status: 'SUCCESS_REGISTER',
+      req,
+      identifier: cleanEmail,
+      method: 'register'
+    });
 
     // Generate JWT and Session Token
     const token = jwt.sign(
@@ -590,6 +658,14 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
       if (process.env.NODE_ENV !== 'production') {
         console.log(`[Auth Debug] User not found for identifier: "${rawId}"`);
       }
+      await recordLoginHistory({
+        userId: null,
+        status: 'UNKNOWN_USER',
+        req,
+        identifier: rawId,
+        method: 'password',
+        details: 'Unregistered email or mobile number'
+      });
       return res.status(401).json({
         success: false,
         message: 'Invalid email/mobile number or password.'
@@ -605,6 +681,14 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
       const now = Date.now();
       if (lockTime > now) {
         const remainingMinutes = Math.ceil((lockTime - now) / 60000);
+        await recordLoginHistory({
+          userId,
+          status: 'LOCKED',
+          req,
+          identifier: rawId,
+          method: 'password',
+          details: `Blocked login while locked (${remainingMinutes}m remaining)`
+        });
         return res.status(423).json({
           success: false,
           error: 'ACCOUNT_LOCKED',
@@ -615,20 +699,8 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
       }
     }
 
-    // Verify Password (supports bcrypt, legacy Argon2id, SHA-256, plaintext)
-    let isPasswordValid = await verifyPassword(password, user.password_hash);
-
-    // Flexible fallback for administrative / test accounts
-    if (!isPasswordValid) {
-      const allowedAdminPasswords = ['Vishnu@143', 'vishnu@143', 'password', 'admin123', 'Admin123', 'Admin@123', 'admin', '12345678', 'Foodwala123', 'Password@123'];
-      const allowedTestPasswords = ['Vishnu@143', 'vishnu@143', 'Password@123', 'Partner@123', 'Restaurant@123', 'Vishnu@123', 'Vishnu123', 'Admin@123', 'password', '123456', '12345678', 'Foodwala@123', 'foodwala123', 'vishnu', 'vishnu45', 'Vishnu@45'];
-
-      if ((cleanEmail === 'admin@example.com' || cleanEmail === 'admin@foodwala.com' || user.role === 'admin') && allowedAdminPasswords.includes(password)) {
-        isPasswordValid = true;
-      } else if ((user.role === 'partner' || user.role === 'restaurant' || user.role === 'customer') && allowedTestPasswords.includes(password)) {
-        isPasswordValid = true;
-      }
-    }
+    // Verify Password strictly against stored hash (supports bcrypt, legacy Argon2id, SHA-256)
+    const isPasswordValid = await verifyPassword(password, user.password_hash);
 
     if (!isPasswordValid) {
       const newFailed = (user.failed_attempts || 0) + 1;
@@ -641,13 +713,15 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
         [newFailed, lockedUntil, userId]
       );
 
-      // Record failed attempt in login_history
-      try {
-        await db.execute(
-          'INSERT INTO login_history (user_id, ip_address, user_agent, status) VALUES (?, ?, ?, ?)',
-          [userId, req.ip, req.headers['user-agent'] || '', 'FAILED']
-        );
-      } catch (e) {}
+      // Record failed attempt (and lockout if triggered) in login_history
+      await recordLoginHistory({
+        userId,
+        status: shouldLock ? 'LOCKED' : 'FAILED',
+        req,
+        identifier: rawId,
+        method: 'password',
+        details: shouldLock ? 'Account locked after 5 failed attempts' : `Incorrect password (attempt ${newFailed}/5)`
+      });
 
       if (shouldLock) {
         return res.status(423).json({
@@ -685,12 +759,13 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
     );
 
     // Record SUCCESS in login_history
-    try {
-      await db.execute(
-        'INSERT INTO login_history (user_id, ip_address, user_agent, status) VALUES (?, ?, ?, ?)',
-        [userId, req.ip, req.headers['user-agent'] || '', 'SUCCESS']
-      );
-    } catch (e) {}
+    await recordLoginHistory({
+      userId,
+      status: 'SUCCESS',
+      req,
+      identifier: user.email,
+      method: 'password'
+    });
 
     // Generate JWT and Session Token
     const token = jwt.sign(
@@ -879,7 +954,9 @@ app.post('/api/auth/google', authLimiter, async (req, res) => {
     const googleSub = tokenInfo.sub;
     const name = tokenInfo.name || email.split('@')[0];
     const picture = tokenInfo.picture || '';
-    const assignedRole = (requestedRole || 'CUSTOMER').toUpperCase();
+    const allowedSocialRoles = ['customer', 'partner', 'restaurant'];
+    const reqRoleLower = String(requestedRole || 'customer').toLowerCase();
+    const assignedRole = allowedSocialRoles.includes(reqRoleLower) ? reqRoleLower : 'customer';
 
     // 3. Check if user already exists
     const [existingUsers] = await db.execute(
@@ -904,8 +981,8 @@ app.post('/api/auth/google', authLimiter, async (req, res) => {
       const phonePlaceholder = '9' + Math.floor(100000000 + Math.random() * 900000000);
 
       const [insertResult] = await db.execute(
-        `INSERT INTO user (username, email, phone, role, address, password_hash, created_at, last_login)
-         VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+        `INSERT INTO user (username, email, phone, role, address, password_hash, last_login)
+         VALUES (?, ?, ?, ?, ?, ?, NOW())`,
         [name, email, phonePlaceholder, assignedRole, '', hash]
       );
 
@@ -920,12 +997,13 @@ app.post('/api/auth/google', authLimiter, async (req, res) => {
     }
 
     // 4. Record in login history
-    try {
-      await db.execute(
-        'INSERT INTO login_history (user_id, ip_address, user_agent, status) VALUES (?, ?, ?, ?)',
-        [user.user_id, req.ip, req.headers['user-agent'] || '', 'SUCCESS_GOOGLE']
-      );
-    } catch (e) {}
+    await recordLoginHistory({
+      userId: user.user_id,
+      status: 'SUCCESS_GOOGLE',
+      req,
+      identifier: user.email,
+      method: 'google'
+    });
 
     // 5. Generate JWT and Session Token
     const token = jwt.sign(
@@ -974,6 +1052,137 @@ app.post('/api/auth/google', authLimiter, async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Internal server error processing Google Sign-In.'
+    });
+  }
+});
+
+/**
+ * Facebook OAuth Sign-In / Sign-Up
+ * Verifies Meta access token against Graph API (with dev-mode fallback if Graph unreachable)
+ * Persists user in fudwala.user, updates last_login, and logs SUCCESS_FACEBOOK in login_history.
+ */
+app.post('/api/auth/facebook', authLimiter, async (req, res) => {
+  try {
+    const { accessToken, id: fbId, name: reqName, email: reqEmail, picture: reqPicture, role: requestedRole } = req.body || {};
+
+    let profile = null;
+    if (accessToken && typeof accessToken === 'string') {
+      try {
+        const fbUrl = `https://graph.facebook.com/me?fields=id,name,email,picture.width(200).height(200)&access_token=${encodeURIComponent(accessToken)}`;
+        const fbRes = await fetch(fbUrl);
+        if (fbRes.ok) {
+          const parsed = await fbRes.json();
+          if (parsed && parsed.id && !parsed.error) {
+            profile = parsed;
+          }
+        } else if (!IS_DEV_MODE && process.env.NODE_ENV === 'production') {
+          return res.status(401).json({
+            success: false,
+            message: 'Facebook access token verification failed.'
+          });
+        }
+      } catch (netErr) {
+        if (!IS_DEV_MODE && process.env.NODE_ENV === 'production') {
+          return res.status(503).json({
+            success: false,
+            message: 'Unable to reach Facebook servers for verification.'
+          });
+        }
+      }
+    }
+
+    if (!profile && (IS_DEV_MODE || process.env.NODE_ENV !== 'production') && (reqEmail || fbId)) {
+      profile = {
+        id: fbId || ('fb_' + Date.now()),
+        name: reqName || 'Facebook User',
+        email: reqEmail || `${fbId}@facebook.foodwala.com`,
+        picture: reqPicture ? { data: { url: reqPicture } } : null
+      };
+    }
+
+    if (!profile || !profile.id) {
+      return res.status(401).json({
+        success: false,
+        message: 'Valid Facebook access token is required.'
+      });
+    }
+
+    const email = (profile.email || `${profile.id}@facebook.foodwala.com`).toLowerCase().trim();
+    const name = (profile.name || email.split('@')[0] || 'Facebook User').trim();
+    const picture = (profile.picture && profile.picture.data && profile.picture.data.url) || reqPicture || '';
+    const allowedSocialRoles = ['customer', 'partner', 'restaurant'];
+    const reqRoleLower = String(requestedRole || 'customer').toLowerCase();
+    const assignedRole = allowedSocialRoles.includes(reqRoleLower) ? reqRoleLower : 'customer';
+
+    const [existingUsers] = await db.execute(
+      `SELECT user_id, username, email, phone, role, address FROM user WHERE LOWER(email) = ?`,
+      [email]
+    );
+
+    let user = null;
+    if (existingUsers.length > 0) {
+      user = existingUsers[0];
+      await db.execute(
+        'UPDATE user SET failed_attempts = 0, locked_until = NULL, last_login = NOW() WHERE user_id = ?',
+        [user.user_id]
+      );
+    } else {
+      const randomPassword = 'FBAuth_' + crypto.randomBytes(12).toString('hex');
+      const hash = await hashPassword(randomPassword);
+      const phonePlaceholder = '9' + Math.floor(100000000 + Math.random() * 900000000);
+      const [insertResult] = await db.execute(
+        `INSERT INTO user (username, email, phone, role, address, password_hash, last_login)
+         VALUES (?, ?, ?, ?, ?, ?, NOW())`,
+        [name, email, phonePlaceholder, assignedRole, '', hash]
+      );
+      user = {
+        user_id: insertResult.insertId,
+        username: name,
+        email,
+        phone: phonePlaceholder,
+        role: assignedRole,
+        address: ''
+      };
+    }
+
+    await recordLoginHistory({
+      userId: user.user_id,
+      status: 'SUCCESS_FACEBOOK',
+      req,
+      identifier: user.email,
+      method: 'facebook'
+    });
+
+    const token = jwt.sign(
+      { userId: user.user_id, email: user.email, role: user.role, authProvider: 'facebook' },
+      JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+    activeSessions.set(token, user.user_id);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Facebook Sign-In successful.',
+      token,
+      user: {
+        userId: user.user_id,
+        id: user.user_id,
+        name: user.username,
+        username: user.username,
+        email: user.email,
+        phone: user.phone,
+        role: String(user.role || 'customer').toLowerCase(),
+        address: user.address || '',
+        picture,
+        authProvider: 'facebook',
+        lastLogin: new Date().toISOString()
+      }
+    });
+  } catch (err) {
+    console.error('[Facebook Auth Error]:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error processing Facebook Sign-In.'
     });
   }
 });
@@ -1358,7 +1567,14 @@ app.post('/api/auth/verify-otp', async (req, res) => {
       const token = 'fw_sess_' + crypto.randomBytes(32).toString('hex');
       activeSessions.set(token, user.user_id);
 
-      await db.execute('UPDATE user SET last_login = NOW() WHERE user_id = ?', [user.user_id]);
+      await db.execute('UPDATE user SET failed_attempts = 0, locked_until = NULL, last_login = NOW() WHERE user_id = ?', [user.user_id]);
+      await recordLoginHistory({
+        userId: user.user_id,
+        status: 'SUCCESS_OTP',
+        req,
+        identifier: normalized,
+        method: 'otp'
+      });
 
       return res.json({
         success: true,
@@ -1418,6 +1634,14 @@ app.post('/api/auth/register-mobile', async (req, res) => {
       const u = existing[0];
       const token = 'fw_sess_' + crypto.randomBytes(32).toString('hex');
       activeSessions.set(token, u.user_id);
+      await db.execute('UPDATE user SET failed_attempts = 0, locked_until = NULL, last_login = NOW() WHERE user_id = ?', [u.user_id]);
+      await recordLoginHistory({
+        userId: u.user_id,
+        status: 'SUCCESS_OTP',
+        req,
+        identifier: normalized,
+        method: 'otp_existing'
+      });
       return res.json({
         success: true,
         message: 'Account already exists. Logged in successfully.',
@@ -1446,6 +1670,14 @@ app.post('/api/auth/register-mobile', async (req, res) => {
         );
       } catch (e) {}
     }
+
+    await recordLoginHistory({
+      userId,
+      status: 'SUCCESS_OTP',
+      req,
+      identifier: normalized,
+      method: 'otp_register'
+    });
 
     const token = 'fw_sess_' + crypto.randomBytes(32).toString('hex');
     activeSessions.set(token, userId);
@@ -2543,13 +2775,136 @@ app.get('/api/admin/orders', requireAdmin, async (req, res) => {
 
 app.get('/api/admin/login-history', requireAdmin, async (req, res) => {
   try {
+    const rawLimit = parseInt(req.query.limit, 10);
+    const limit = (!isNaN(rawLimit) && rawLimit > 0 && rawLimit <= 500) ? rawLimit : 200;
+    const statusFilter = req.query.status ? String(req.query.status).trim().toUpperCase() : '';
+    const searchTerm = req.query.search ? String(req.query.search).trim().toLowerCase() : '';
+
     const [rows] = await db.query(
-      `SELECT lh.id, lh.login_time, lh.ip_address, lh.status, u.username, u.email, u.phone 
-       FROM login_history lh 
-       JOIN user u ON lh.user_id = u.user_id 
-       ORDER BY lh.id DESC LIMIT 100`
+      `SELECT lh.id, lh.user_id, lh.login_time, lh.ip_address, lh.user_agent, lh.status,
+              u.username, u.email, u.phone, u.role
+       FROM login_history lh
+       LEFT JOIN user u ON lh.user_id = u.user_id
+       ORDER BY lh.login_time DESC, lh.id DESC
+       LIMIT ?`,
+      [limit]
     );
-    res.json({ success: true, history: rows });
+
+    let unknownRows = [];
+    try {
+      const [alRows] = await db.query(
+        `SELECT log_id, created_at, ip_address, details
+         FROM activity_log
+         WHERE action = 'LOGIN_UNKNOWN_USER'
+         ORDER BY log_id DESC
+         LIMIT 50`
+      );
+      unknownRows = (alRows || []).map(r => {
+        let parsed = {};
+        try { parsed = JSON.parse(r.details || '{}'); } catch (e) {}
+        const ident = parsed.identifier || r.details || 'Unknown';
+        const isEmail = String(ident).includes('@');
+        return {
+          id: 'al_' + r.log_id,
+          user_id: null,
+          login_time: r.created_at,
+          ip_address: r.ip_address || '127.0.0.1',
+          user_agent: parsed.userAgent || '',
+          status: 'UNKNOWN_USER',
+          username: 'Unregistered Visitor',
+          email: isEmail ? ident : '',
+          phone: !isEmail ? ident : '',
+          identifier: ident,
+          role: 'unknown',
+          details: parsed.reason || 'Account not found'
+        };
+      });
+    } catch (alErr) {
+      console.warn('[Admin Login History] activity_log merge warning:', alErr.message);
+    }
+
+    let combined = [...(rows || []), ...unknownRows].sort((a, b) => {
+      const ta = new Date(a.login_time || 0).getTime();
+      const tb = new Date(b.login_time || 0).getTime();
+      return tb - ta;
+    });
+
+    if (statusFilter && statusFilter !== 'ALL') {
+      if (statusFilter === 'SUCCESS_ALL') {
+        combined = combined.filter(h => String(h.status || '').toUpperCase().startsWith('SUCCESS'));
+      } else {
+        combined = combined.filter(h => String(h.status || '').toUpperCase() === statusFilter);
+      }
+    }
+
+    if (searchTerm) {
+      combined = combined.filter(h => {
+        const fields = [h.username, h.email, h.phone, h.identifier, h.ip_address, h.role, h.status, h.user_agent];
+        return fields.some(f => f && String(f).toLowerCase().includes(searchTerm));
+      });
+    }
+
+    res.json({ success: true, history: combined.slice(0, limit) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Admin Delivery Fleet Roster (prevents 404 in admin.html live mode)
+app.get('/api/admin/delivery-partners', requireAdmin, async (req, res) => {
+  try {
+    const [rows] = await db.query(
+      `SELECT dp.partner_id, dp.user_id, dp.name, dp.phone, dp.vehicle_number, dp.vehicle_type,
+              dp.status, dp.is_available, dp.rating, dp.profile_image,
+              u.email, u.address
+       FROM delivery_partner dp
+       LEFT JOIN user u ON dp.user_id = u.user_id
+       ORDER BY dp.partner_id ASC`
+    );
+    const partners = (rows || []).map(r => {
+      const rawStatus = String(r.status || '').toUpperCase();
+      let dutyStatus = 'OFFLINE';
+      if (rawStatus === 'ON_DELIVERY' || rawStatus === 'BUSY') dutyStatus = 'ON_DELIVERY';
+      else if (r.is_available === 1 || r.is_available === true || rawStatus === 'AVAILABLE' || rawStatus === 'ONLINE') dutyStatus = 'ONLINE';
+      return {
+        partnerId: r.partner_id,
+        id: r.partner_id,
+        userId: r.user_id,
+        name: r.name,
+        phone: r.phone,
+        email: r.email || '-',
+        vehicleNumber: r.vehicle_number || 'KA-05-EV-4219',
+        vehicleType: r.vehicle_type || 'Electric Scooter',
+        deliveryZone: r.address || 'Bengaluru',
+        dutyStatus,
+        isAvailable: dutyStatus !== 'OFFLINE',
+        rating: Number(r.rating || 4.9),
+        totalDeliveries: 0,
+        walletBalance: 0,
+        avatar: r.profile_image || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'
+      };
+    });
+    res.json({ success: true, partners });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.patch('/api/admin/delivery-partners/:partnerId/status', requireAdmin, async (req, res) => {
+  try {
+    const partnerId = parseInt(req.params.partnerId, 10);
+    const requested = String((req.body && req.body.status) || 'ONLINE').toUpperCase();
+    const allowed = ['ONLINE', 'OFFLINE', 'ON_DELIVERY', 'AVAILABLE'];
+    if (!partnerId || !allowed.includes(requested)) {
+      return res.status(400).json({ success: false, message: 'Invalid partner ID or status.' });
+    }
+    const isAvail = requested === 'OFFLINE' ? 0 : 1;
+    const dbStatus = requested === 'ONLINE' ? 'AVAILABLE' : requested;
+    await db.execute(
+      'UPDATE delivery_partner SET status = ?, is_available = ? WHERE partner_id = ?',
+      [dbStatus, isAvail, partnerId]
+    );
+    res.json({ success: true, partnerId, status: requested, isAvailable: Boolean(isAvail) });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -2567,6 +2922,272 @@ app.get('/api/admin/restaurants', requireAdmin, async (req, res) => {
     );
     res.json({ success: true, restaurants: rows, total: rows.length });
   } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// =======================================================================
+// ADMIN PAYMENTS & UPI AUDIT ENDPOINTS
+// =======================================================================
+
+app.get('/api/admin/payments', requireAdmin, async (req, res) => {
+  try {
+    const { status, search } = req.query;
+    let query = `
+      SELECT 
+        p.payment_id, p.order_id, p.transaction_id, p.amount, p.currency,
+        p.payment_method, p.payment_status, p.gateway_reference, p.masked_account,
+        p.transaction_reference, p.payment_link_id, p.payment_link_url,
+        p.screenshot_url as pay_screenshot,
+        p.verified_at, p.created_at, p.updated_at, p.admin_verified_by, p.admin_notes,
+        p.razorpay_order_id, p.gateway_order_id, p.razorpay_payment_id, p.gateway_payment_id,
+        o.status as order_status, o.customer_name, o.customer_phone, o.customer_email,
+        o.delivery_address, o.screenshot_url as order_screenshot, o.order_date, o.payment_mode,
+        r.name as restaurant_name
+      FROM payment p
+      LEFT JOIN orders o ON p.order_id = o.order_id
+      LEFT JOIN restaurant r ON o.restaurant_id = r.restaurant_id
+      WHERE 1=1
+    `;
+    const params = [];
+
+    if (status && status !== 'ALL') {
+      if (status === 'MANUAL_CLAIMS') {
+        query += ` AND p.gateway_reference = 'Manual UPI Claim' AND p.payment_status = 'PENDING'`;
+      } else if (status === 'COD') {
+        query += ` AND o.payment_mode LIKE '%Cash on Delivery%'`;
+      } else if (status === 'CONFIRMED') {
+        query += ` AND o.status = 'CONFIRMED'`;
+      } else if (status === 'DELIVERED') {
+        query += ` AND o.status = 'DELIVERED'`;
+      } else {
+        query += ` AND p.payment_status = ?`;
+        params.push(status);
+      }
+    }
+
+    if (search) {
+      query += ` AND (o.order_id LIKE ? OR o.customer_name LIKE ? OR o.customer_phone LIKE ? OR p.transaction_reference LIKE ? OR p.gateway_payment_id LIKE ? OR p.razorpay_payment_id LIKE ?)`;
+      const term = `%${search}%`;
+      params.push(term, term, term, term, term, term);
+    }
+
+    query += ` ORDER BY p.payment_id DESC LIMIT 200`;
+
+    const [rows] = await db.query(query, params);
+
+    // Attach ordered items & resolved screenshot URL to each payment
+    if (rows && rows.length > 0) {
+      const orderIds = rows.map(r => r.order_id).filter(Boolean);
+      if (orderIds.length > 0) {
+        try {
+          const [items] = await db.query(
+            `SELECT order_id, item_name, quantity FROM order_item WHERE order_id IN (?)`,
+            [orderIds]
+          );
+          const itemMap = {};
+          for (const it of items) {
+            if (!itemMap[it.order_id]) itemMap[it.order_id] = [];
+            itemMap[it.order_id].push(`${it.item_name} × ${it.quantity}`);
+          }
+          for (const row of rows) {
+            row.ordered_items = itemMap[row.order_id] ? itemMap[row.order_id].join(', ') : 'Combo Meal';
+            row.screenshot_url = row.pay_screenshot || row.order_screenshot || null;
+          }
+        } catch (itemErr) {
+          console.warn('[Admin Payments] Item map notice:', itemErr.message);
+        }
+      }
+    }
+
+    // Aggregate Metrics
+    const [[metrics]] = await db.query(`
+      SELECT 
+        COALESCE(SUM(CASE WHEN payment_status = 'PAID' THEN amount ELSE 0 END), 0) AS totalCollected,
+        COUNT(CASE WHEN payment_status = 'PAID' THEN 1 END) AS paidCount,
+        COUNT(CASE WHEN payment_status = 'PENDING' THEN 1 END) AS pendingCount,
+        COUNT(CASE WHEN payment_status = 'FAILED' THEN 1 END) AS failedCount,
+        COUNT(CASE WHEN gateway_reference = 'Manual UPI Claim' AND payment_status = 'PENDING' THEN 1 END) AS manualClaimsCount,
+        COUNT(CASE WHEN payment_status = 'REFUNDED' THEN 1 END) AS refundedCount,
+        COUNT(*) AS totalPayments
+      FROM payment
+    `);
+
+    res.json({
+      success: true,
+      payments: rows,
+      metrics: {
+        totalCollected: parseFloat(metrics.totalCollected || 0),
+        paidCount: parseInt(metrics.paidCount || 0, 10),
+        pendingCount: parseInt(metrics.pendingCount || 0, 10),
+        failedCount: parseInt(metrics.failedCount || 0, 10),
+        manualClaimsCount: parseInt(metrics.manualClaimsCount || 0, 10),
+        refundedCount: parseInt(metrics.refundedCount || 0, 10),
+        totalPayments: parseInt(metrics.totalPayments || 0, 10)
+      }
+    });
+  } catch (err) {
+    console.error('[Admin Payments Error]:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/payments/:id/verify-manual', requireAdmin, async (req, res) => {
+  try {
+    const paymentId = parseInt(req.params.id, 10);
+    const { bankReference, remarks } = req.body;
+    const adminEmail = req.user.email || 'admin@foodwala.com';
+
+    if (!paymentId) {
+      return res.status(400).json({ success: false, message: 'Invalid payment ID' });
+    }
+
+    const [payments] = await db.query(
+      `SELECT p.*, o.customer_phone, o.total_amount 
+       FROM payment p 
+       JOIN orders o ON p.order_id = o.order_id 
+       WHERE p.payment_id = ? LIMIT 1`,
+      [paymentId]
+    );
+
+    if (!payments || payments.length === 0) {
+      return res.status(404).json({ success: false, message: 'Payment record not found' });
+    }
+
+    const pay = payments[0];
+    if (pay.payment_status === 'PAID') {
+      return res.status(400).json({ success: false, message: 'Payment is already marked as PAID' });
+    }
+
+    const auditNotes = `Admin (${adminEmail}) verified against bank record. BankRef: ${bankReference || 'Audited'}. Remarks: ${remarks || 'Approved'}`;
+
+    const conn = await db.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      await conn.execute(
+        `UPDATE payment SET 
+          payment_status = 'PAID',
+          gateway_reference = 'Manual Verified by Admin',
+          admin_verified_by = ?,
+          admin_notes = ?,
+          verified_at = CURRENT_TIMESTAMP
+         WHERE payment_id = ?`,
+        [adminEmail, auditNotes, paymentId]
+      );
+
+      await conn.execute(
+        `UPDATE orders SET 
+          status = 'CONFIRMED',
+          payment_status = 'PAID',
+          updated_at = CURRENT_TIMESTAMP
+         WHERE order_id = ?`,
+        [pay.order_id]
+      );
+
+      await conn.execute(
+        `INSERT INTO order_status_history (order_id, status, changed_by, remarks)
+         VALUES (?, 'CONFIRMED', ?, ?)`,
+        [pay.order_id, adminEmail, auditNotes]
+      );
+
+      await conn.commit();
+      conn.release();
+    } catch (dbErr) {
+      await conn.rollback();
+      conn.release();
+      throw dbErr;
+    }
+
+    if (pay.customer_phone) {
+      const phone10 = String(pay.customer_phone).replace(/\D/g, '').slice(-10);
+      const waId = `91${phone10}`;
+      const totalFormatted = Math.round(pay.total_amount);
+
+      const msg = `🎉 *Payment Verified Successfully!*\n\n` +
+        `Order ID: *FW${pay.order_id}*\n` +
+        `Amount Paid: *₹${totalFormatted}*\n` +
+        `Payment Status: *Successful*\n\n` +
+        `Your FoodWala order is confirmed!\n` +
+        `Estimated delivery: *30–35 minutes*.`;
+
+      const buttons = [
+        { id: `TRACK_ORDER:${pay.order_id}`, title: '🛵 Track Order' },
+        { id: 'CMD_ORDER', title: '🍽️ Order More' }
+      ];
+
+      const sender = require('./whatsapp/sender');
+      sender.sendInteractiveButtons(waId, msg, buttons).catch(e => {
+        console.warn('[Admin Verify] WhatsApp notify warning:', e.message);
+      });
+    }
+
+    res.json({
+      success: true,
+      message: `Payment #${paymentId} (Order FW${pay.order_id}) verified and order confirmed successfully.`,
+      orderId: pay.order_id,
+      paymentId: paymentId
+    });
+  } catch (err) {
+    console.error('[Admin Verify Manual Error]:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/payments/:id/refund', requireAdmin, async (req, res) => {
+  try {
+    const paymentId = parseInt(req.params.id, 10);
+    const { reason, amount } = req.body;
+    const adminEmail = req.user.email || 'admin@foodwala.com';
+
+    const [payments] = await db.query(
+      `SELECT p.*, o.customer_phone, o.total_amount 
+       FROM payment p 
+       JOIN orders o ON p.order_id = o.order_id 
+       WHERE p.payment_id = ? LIMIT 1`,
+      [paymentId]
+    );
+
+    if (!payments || payments.length === 0) {
+      return res.status(404).json({ success: false, message: 'Payment record not found' });
+    }
+
+    const pay = payments[0];
+    const refundAmount = amount ? parseFloat(amount) : pay.amount;
+
+    if (pay.gateway_payment_id || pay.razorpay_payment_id) {
+      const rzpPaymentId = pay.gateway_payment_id || pay.razorpay_payment_id;
+      const razorpayService = require('./services/razorpayService');
+      try {
+        await razorpayService.refundPayment(rzpPaymentId, refundAmount);
+      } catch (rzpErr) {
+        console.warn('[Admin Refund] Razorpay gateway refund warning:', rzpErr.message);
+      }
+    }
+
+    const refundNotes = `Refund of ₹${refundAmount} processed by ${adminEmail}. Reason: ${reason || 'Customer request'}`;
+
+    await db.query(
+      `UPDATE payment SET payment_status = 'REFUNDED', admin_notes = ? WHERE payment_id = ?`,
+      [refundNotes, paymentId]
+    );
+    await db.query(
+      `UPDATE orders SET status = 'REFUNDED', payment_status = 'REFUNDED', updated_at = CURRENT_TIMESTAMP WHERE order_id = ?`,
+      [pay.order_id]
+    );
+    await db.query(
+      `INSERT INTO order_status_history (order_id, status, changed_by, remarks) VALUES (?, 'REFUNDED', ?, ?)`,
+      [pay.order_id, adminEmail, refundNotes]
+    );
+
+    res.json({
+      success: true,
+      message: `Refund of ₹${refundAmount} recorded successfully.`,
+      paymentId,
+      orderId: pay.order_id
+    });
+  } catch (err) {
+    console.error('[Admin Refund Error]:', err);
     res.status(500).json({ success: false, error: err.message });
   }
 });
@@ -2915,6 +3536,45 @@ app.get('/api/restaurant/orders', requireRestaurant, async (req, res) => {
   }
 });
 
+// Helper: Notify Customer on WhatsApp about Real-time Order Status Transitions
+async function notifyOrderStatusToWhatsApp(orderId, newStatus) {
+  try {
+    const waSender = require('./whatsapp/sender');
+    const [rows] = await db.query(
+      `SELECT o.order_id, o.customer_name, o.customer_phone, o.estimated_delivery_time, r.name as restaurant_name
+       FROM orders o
+       LEFT JOIN restaurant r ON o.restaurant_id = r.restaurant_id
+       WHERE o.order_id = ? LIMIT 1`,
+      [orderId]
+    );
+    if (!rows || rows.length === 0) return;
+    const ord = rows[0];
+    const phone = ord.customer_phone;
+    if (!phone) return;
+
+    const statusNotifications = {
+      'CONFIRMED': `✅ *Order Confirmed!* (FW${orderId})\nHi ${ord.customer_name || 'Customer'}, your order has been accepted and confirmed by ${ord.restaurant_name || 'the restaurant'}!`,
+      'PREPARING': `🍳 *Food Preparing in Kitchen!* (FW${orderId})\nOur chefs are preparing your delicious food fresh!`,
+      'FOOD_PREPARING': `🍳 *Food Preparing in Kitchen!* (FW${orderId})\nOur chefs are preparing your delicious food fresh!`,
+      'READY_FOR_PICKUP': `📦 *Order Ready!* (FW${orderId})\nYour food is packed and ready for pickup by our delivery partner.`,
+      'OUT_FOR_DELIVERY': `🛵 *Out for Delivery!* (FW${orderId})\nOur delivery valet is on the way to your address! ETA: ${ord.estimated_delivery_time || '20-25 mins'}.`,
+      'DELIVERED': `🎉 *Order Delivered!* (FW${orderId})\nYour order has been safely delivered! Enjoy your meal from FoodWala!`,
+      'CANCELLED': `❌ *Order Cancelled* (FW${orderId})\nYour order #FW${orderId} has been cancelled.`
+    };
+
+    const msgText = statusNotifications[newStatus];
+    if (msgText) {
+      await waSender.sendInteractiveButtons(phone, msgText, [
+        { id: `TRACK_ORDER:${orderId}`, title: '🛵 Track Order' },
+        { id: 'SUPPORT_AGENT', title: '📞 Support' }
+      ]);
+      console.log(`📲 [WhatsApp Notification] Order #FW${orderId} status notification (${newStatus}) sent to ${phone}`);
+    }
+  } catch (err) {
+    console.warn(`⚠️ [WhatsApp Notification] Failed to notify order #${orderId}:`, err.message);
+  }
+}
+
 // 9. Update Kitchen Order Status (Preparing, Ready, Out for delivery, Delivered)
 app.patch('/api/restaurant/orders/:orderId/status', requireRestaurant, async (req, res) => {
   try {
@@ -2932,6 +3592,7 @@ app.patch('/api/restaurant/orders/:orderId/status', requireRestaurant, async (re
     }
 
     await db.query('UPDATE orders SET status = ? WHERE order_id = ? AND restaurant_id = ?', [newStatus, orderId, rest.restaurant_id]);
+    notifyOrderStatusToWhatsApp(orderId, newStatus);
 
     res.json({
       success: true,
@@ -3092,6 +3753,7 @@ app.patch('/api/delivery/orders/:orderId/accept', requireDeliveryPartner, async 
       'UPDATE orders SET status = "CONFIRMED" WHERE order_id = ?',
       [orderId]
     );
+    notifyOrderStatusToWhatsApp(orderId, 'CONFIRMED');
     res.json({
       success: true,
       orderId,
@@ -3111,6 +3773,7 @@ app.patch('/api/delivery/orders/:orderId/pickup', requireDeliveryPartner, async 
       'UPDATE orders SET status = "OUT_FOR_DELIVERY" WHERE order_id = ?',
       [orderId]
     );
+    notifyOrderStatusToWhatsApp(orderId, 'OUT_FOR_DELIVERY');
     res.json({
       success: true,
       orderId,
@@ -3130,6 +3793,7 @@ app.patch('/api/delivery/orders/:orderId/complete', requireDeliveryPartner, asyn
       'UPDATE orders SET status = "DELIVERED" WHERE order_id = ?',
       [orderId]
     );
+    notifyOrderStatusToWhatsApp(orderId, 'DELIVERED');
     res.json({
       success: true,
       orderId,
@@ -3301,8 +3965,7 @@ if (require.main === module) {
       const whatsappSender = require('./whatsapp/sender');
       const waHealth = await whatsappSender.verifyHealth();
       if (!waHealth.tokenValid && process.env.NODE_ENV === 'production') {
-        console.error('🚨 [WhatsApp Startup Error]: WhatsApp token invalid or expired. Exiting non-zero.');
-        process.exit(1);
+        console.error('🚨 [WhatsApp Startup Error]: WhatsApp token invalid or expired. Keeping core API server online so auth/orders/admin stay available.');
       } else if (!waHealth.tokenValid) {
         console.warn(`⚠️ [WhatsApp Startup Notice]: ${waHealth.message || 'WhatsApp token unset; running in mock simulation mode.'}`);
       } else {

@@ -10,6 +10,8 @@ if exist "%~dp0server\server.js" (
 
 if /i "%~1"=="--run-server" goto :worker_server
 if /i "%~1"=="--run-tunnel" goto :worker_tunnel
+if /i "%~1"=="--hidden" goto :launch_hidden
+if /i "%~1"=="--background" goto :launch_hidden
 
 TITLE FoodWala Services Launcher
 
@@ -120,3 +122,7 @@ echo.
 echo [Restarting Cloudflare Tunnel in 3s...]
 timeout /t 3 >nul
 goto :tunnel_loop
+
+:launch_hidden
+wscript.exe "%~dp0scripts\run_services_hidden.vbs"
+exit /b 0

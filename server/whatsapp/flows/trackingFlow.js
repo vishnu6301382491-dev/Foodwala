@@ -8,6 +8,51 @@ const messages = require('../messages');
 
 class TrackingFlow {
   /**
+   * Formats Swiggy/Zomato grade rich live tracking telemetry card
+   */
+  formatTrackingCard(ord, items = []) {
+    const statusMap = {
+      'PAYMENT_PENDING': '⏳ Payment Pending',
+      'PLACED': '📝 Order Placed',
+      'CONFIRMED': '✅ Order Confirmed',
+      'PREPARING': '🍳 Food Preparing in Kitchen',
+      'FOOD_PREPARING': '🍳 Food Preparing in Kitchen',
+      'READY_FOR_PICKUP': '📦 Ready for Pickup',
+      'OUT_FOR_DELIVERY': '🛵 Out for Delivery',
+      'DELIVERED': '🎉 Delivered Successfully',
+      'CANCELLED': '❌ Order Cancelled',
+      'REFUNDED': '💳 Refund Processed'
+    };
+    const displayStatus = statusMap[ord.status] || `ℹ️ ${ord.status}`;
+
+    let itemsFormatted = '';
+    if (items && items.length > 0) {
+      itemsFormatted = items.map(it => `• ${it.item_name} × ${it.quantity}`).join('\n');
+    } else {
+      itemsFormatted = '• Delicious Meal × 1';
+    }
+
+    const payStatusEmoji = (ord.payment_status === 'PAID') ? '✅' : '⏳';
+    const payDisplay = `${payStatusEmoji} ${ord.payment_status || 'PENDING'} (${ord.payment_mode || 'Online'})`;
+
+    let riderText = '';
+    if (ord.valet_name) {
+      riderText = `\n🛵 *Delivery Partner:* ${ord.valet_name} (${ord.valet_phone || 'Assigned'})`;
+    }
+
+    return `🛵 *FOODWALA LIVE ORDER TRACKING*\n` +
+      `------------------------------\n` +
+      `Order FW${ord.order_id} (ID: #${ord.order_id})\n` +
+      `Status: *${displayStatus}*\n` +
+      `Restaurant: *${ord.restaurant_name || 'FoodWala Kitchen'}*\n` +
+      `Payment: *${payDisplay}*\n\n` +
+      `📦 *Ordered Items:*\n${itemsFormatted}\n\n` +
+      `📍 *Delivery Address:*\n${ord.delivery_address || 'Bengaluru'}\n\n` +
+      `⏱️ *Estimated Delivery:* *${ord.estimated_delivery_time || '30-35 mins'}*${riderText}\n` +
+      `------------------------------`;
+  }
+
+  /**
    * Tracks customer order by specific Order ID or latest active order for user's phone
    */
   async handle(user, session, orderId = null) {
@@ -48,12 +93,18 @@ class TrackingFlow {
           };
         }
 
+        const [items] = await db.query(
+          'SELECT item_name, quantity, total_price FROM order_item WHERE order_id = ?',
+          [ord.order_id]
+        );
+
         return {
           replyType: 'buttons',
-          bodyText: messages.getMsg(lang, 'trackingActive', ord),
+          bodyText: this.formatTrackingCard(ord, items),
           buttons: [
-            { id: 'CMD_HELP', title: 'Need Help 💬' },
-            { id: 'CMD_ORDER', title: 'Order Food 🍽️' }
+            { id: `TRACK_ORDER:${ord.order_id}`, title: '🛵 Refresh Status' },
+            { id: 'SUPPORT_AGENT', title: '📞 Contact Support' },
+            { id: 'CMD_ORDER', title: '🍽️ Order More' }
           ]
         };
       }
@@ -74,6 +125,7 @@ class TrackingFlow {
       // Latest active orders lookup
       const [activeOrders] = await db.query(
         `SELECT o.order_id, o.status, o.total_amount, o.estimated_delivery_time,
+                o.payment_mode, o.payment_status, o.delivery_address,
                 r.name as restaurant_name, dp.name as valet_name, dp.phone as valet_phone
          FROM orders o
          LEFT JOIN restaurant r ON o.restaurant_id = r.restaurant_id
@@ -96,12 +148,17 @@ class TrackingFlow {
 
       if (activeOrders.length === 1) {
         const ord = activeOrders[0];
+        const [items] = await db.query(
+          'SELECT item_name, quantity, total_price FROM order_item WHERE order_id = ?',
+          [ord.order_id]
+        );
         return {
           replyType: 'buttons',
-          bodyText: messages.getMsg(lang, 'trackingActive', ord),
+          bodyText: this.formatTrackingCard(ord, items),
           buttons: [
-            { id: `CANCEL_ORDER:${ord.order_id}`, title: 'Cancel Order ❌' },
-            { id: 'CMD_ORDER', title: 'Order More 🍽️' }
+            { id: `TRACK_ORDER:${ord.order_id}`, title: '🛵 Refresh Status' },
+            { id: 'SUPPORT_AGENT', title: '📞 Contact Support' },
+            { id: 'CMD_ORDER', title: '🍽️ Order More' }
           ]
         };
       }

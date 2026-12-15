@@ -14,6 +14,12 @@ if exist "%~dp0server\server.js" (
     cd /d "%~dp0\.."
 )
 
+REM Stop supervisor daemon and tracked child processes
+if exist "scripts\whatsapp_supervisor.js" (
+    echo [*] Signaling WhatsApp supervisor shutdown...
+    node scripts\whatsapp_supervisor.js --stop
+)
+
 echo [*] Stopping FoodWala worker console windows...
 for /f "usebackq" %%a in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -notmatch 'Win32_Process' -and ($_.CommandLine -match 'run-server' -or $_.CommandLine -match 'run-tunnel' -or $_.CommandLine -match 'FoodWala API Server' -or $_.CommandLine -match 'FoodWala Cloudflare Tunnel') } | Select-Object -ExpandProperty ProcessId" 2^>nul`) do (
     if %%a gtr 0 (

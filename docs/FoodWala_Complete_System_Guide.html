@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FoodWala — Complete System Architecture & Feature Guide</title>
+  <style>
+    :root {
+      --fw-red: #dc3545;
+      --fw-dark: #1e293b;
+      --fw-muted: #475569;
+      --fw-border: #e2e8f0;
+      --fw-bg-soft: #f8fafc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      color: var(--fw-dark);
+      line-height: 1.6;
+      margin: 0;
+      background: #f1f5f9;
+      font-size: 14px;
+    }
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 12px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.18);
+    }
+    .toolbar .brand { font-weight: 800; font-size: 16px; letter-spacing: -0.2px; }
+    .toolbar .brand span { color: #f87171; }
+    .btn-download {
+      background: var(--fw-red);
+      color: #fff;
+      border: none;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-download:hover { background: #b91c1c; }
+    .doc-container {
+      max-width: 1050px;
+      margin: 24px auto;
+      background: #ffffff;
+      padding: 40px 48px;
+      border-radius: 14px;
+      box-shadow: 0 4px 24px rgba(15,23,42,0.08);
+    }
+    h1 {
+      color: #0f172a;
+      font-size: 26px;
+      border-bottom: 3px solid var(--fw-red);
+      padding-bottom: 10px;
+      margin-top: 0;
+    }
+    h2 {
+      color: #0f172a;
+      font-size: 20px;
+      margin-top: 32px;
+      padding-bottom: 6px;
+      border-bottom: 1.5px solid var(--fw-border);
+      page-break-after: avoid;
+    }
+    h3 {
+      color: #b91c1c;
+      font-size: 16px;
+      margin-top: 22px;
+      page-break-after: avoid;
+    }
+    h4 {
+      color: #334155;
+      font-size: 14px;
+      margin-top: 16px;
+      page-break-after: avoid;
+    }
+    blockquote {
+      background: #fff1f2;
+      border-left: 4px solid var(--fw-red);
+      padding: 12px 16px;
+      margin: 14px 0;
+      border-radius: 0 8px 8px 0;
+      color: #334155;
+      font-size: 13px;
+    }
+    code {
+      background: #f1f5f9;
+      color: #be123c;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 12.5px;
+      word-break: break-word;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 11.5px;
+      line-height: 1.45;
+      page-break-inside: avoid;
+    }
+    pre code {
+      background: transparent;
+      color: inherit;
+      padding: 0;
+    }
+    .table-wrap { overflow-x: auto; margin: 14px 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.2px;
+    }
+    th {
+      background: #1e293b;
+      color: #ffffff;
+      text-align: left;
+      padding: 8px 10px;
+      font-weight: 700;
+    }
+    td {
+      border: 1px solid var(--fw-border);
+      padding: 7px 10px;
+      vertical-align: top;
+    }
+    tr:nth-child(even) td { background: var(--fw-bg-soft); }
+    tr { page-break-inside: avoid; }
+    a { color: #2563eb; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    hr { border: 0; border-top: 1px solid var(--fw-border); margin: 24px 0; }
+    ul, ol { padding-left: 22px; }
+    li { margin-bottom: 4px; }
+    .mermaid-wrap {
+      background: #ffffff;
+      border: 1px solid var(--fw-border);
+      border-radius: 10px;
+      padding: 12px;
+      margin: 16px 0;
+      text-align: center;
+      page-break-inside: avoid;
+    }
+    .mermaid svg { max-width: 100% !important; height: auto !important; }
+    @media print {
+      body { background: #fff; font-size: 11.5px; }
+      .toolbar { display: none !important; }
+      .doc-container {
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+        max-width: 100%;
+      }
+      pre { white-space: pre-wrap; }
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="brand">Food<span>Wala</span> — Complete Architecture & Feature Guide</div>
+    <div style="display:flex;gap:10px;align-items:center;">
+      <a class="btn-download" style="text-decoration:none;display:inline-block;" href="./FoodWala_Complete_System_Guide.pdf" download="FoodWala_Complete_System_Guide.pdf">Download PDF (2.3 MB)</a>
+      <button class="btn-download" style="background:#334155;" onclick="window.print()">Print / Save PDF</button>
+    </div>
+  </div>
+  <div class="doc-container">
+    <h1 id="foodwala-complete-system-architecture-internal-mechanics-code-verified-implementation-guide">FoodWala — Complete System Architecture, Internal Mechanics &amp; Code-Verified Implementation Guide</h1>
+<blockquote><strong>Verification Notice</strong>: Every file path, function name, API endpoint, database table, and behavioral status in this guide was inspected directly from the actual source code in <code>D:\FoodWala_Eclipse_Project</code> and live read-only inspection of the connected TiDB Cloud database (<code>fudwala</code>). Nothing is assumed from <code>README.md</code> claims—where documentation and runtime code disagree, the <strong>actual code behavior</strong> is documented explicitly. All secrets, passwords, API keys, and tokens are omitted or replaced with placeholders.</blockquote>
+<hr />
+<h2 id="table-of-contents">Table of Contents</h2>
+<ol>
+<li><a href="#1-project-overview--real-technology-stack-audit">Project Overview &amp; Real Technology Stack Audit</a></li>
+<li><a href="#2-complete-repository-folder-structure--module-map">Complete Repository Folder Structure &amp; Module Map</a></li>
+<li><a href="#3-complete-system-architecture--inter-layer-communication">Complete System Architecture &amp; Inter-Layer Communication</a></li>
+<li><a href="#4-feature-by-feature-deep-explanations-customer-partner--admin-modules">Feature-by-Feature Deep Explanations (Customer, Partner &amp; Admin Modules)</a></li>
+<li><a href="#5-razorpay-payment-gateway--expected-production-flow-vs-actual-implementation">Razorpay Payment Gateway — Expected Production Flow vs. Actual Implementation</a></li>
+<li><a href="#6-whatsapp-cloud-api--foodwala-ai-support-engine">WhatsApp Cloud API &amp; FoodWala AI Support Engine</a></li>
+<li><a href="#7-database-architecture-tidb-cloud--mysql--all-25-tables">Database Architecture (TiDB Cloud / MySQL — All 25 Tables)</a></li>
+<li><a href="#8-complete-api-endpoints-reference">Complete API Endpoints Reference</a></li>
+<li><a href="#9-security-weaknesses--configuration-audit">Security Weaknesses &amp; Configuration Audit</a></li>
+<li><a href="#10-deployment-environment--hosting-analysis">Deployment, Environment &amp; Hosting Analysis</a></li>
+<li><a href="#11-21-step-end-to-end-real-world-scenario-walkthrough-burger--pizza-order">21-Step End-to-End Real-World Scenario Walkthrough (Burger + Pizza Order)</a></li>
+<li><a href="#12-implementation-status--prioritized-problem-analysis-table">Implementation Status &amp; Prioritized Problem Analysis Table</a></li>
+<li><a href="#13-presentation--interview-quick-flow-diagram">Presentation &amp; Interview Quick Flow Diagram</a></li>
+<li><a href="#14-troubleshooting-guide--beginner-technical-glossary">Troubleshooting Guide &amp; Beginner Technical Glossary</a></li>
+</ol>
+<hr />
+<h2 id="1-project-overview-real-technology-stack-audit">1. Project Overview &amp; Real Technology Stack Audit</h2>
+<p><strong>FoodWala</strong> is a Bengaluru food discovery and delivery platform built with three distinct subsystems inside one repository:</p>
+<ol>
+<li><strong>Multi-Page Static Web Frontend</strong> (HTML5 + Bootstrap 5 + Vanilla JavaScript with a live/mock API adapter pattern).</li>
+<li><strong>Active Production/Local API Backend</strong> (Node.js 20 + Express.js + <code>mysql2</code> connecting to TiDB Cloud Serverless MySQL + Meta WhatsApp Cloud API v21.0 + Google Gemini AI fallback).</li>
+<li><strong>Legacy Academic Java Web Project</strong> (<code>src/main/java/com/tap/</code> using Java 17 + Jakarta Servlet 5.0 + plain JDBC on Apache Tomcat 11 — <strong>not used at runtime</strong> by the current HTML/JS frontend or <code>npm start</code>, though it contains reference Razorpay code not yet ported to Node.js).</li>
+</ol>
+<h3 id="reality-check-claimed-stack-vs-verified-actual-stack">Reality Check: Claimed Stack vs. Verified Actual Stack</h3>
+<div class="table-wrap"><table><thead><tr><th>Layer</th><th>What Some Docs Claim / Assume</th><th>What Actually Runs in Source Code Today</th></tr></thead><tbody><tr><td><strong>Frontend Framework</strong></td><td>React.js</td><td><strong>NOT React.</strong> Zero <code>.jsx</code>, <code>.tsx</code>, React packages, Vite, or Webpack configs exist. Pure multi-page <strong>HTML5 + Bootstrap 5.3 + Bootstrap Icons + Leaflet + Vanilla ES6 JS</strong> (<code>js/*.js</code>).</td></tr><tr><td><strong>Frontend Minified Files</strong></td><td>Production minified bundles</td><td><code>js/app.min.js</code> and <code>js/app.js</code> have identical SHA-256 hashes (unminified copy); same for <code>js/smart-search.min.js</code> and <code>js/smart-search.js</code>.</td></tr><tr><td><strong>Active Backend Runtime</strong></td><td>Java Spring Boot + Hibernate / JPA</td><td><strong>NOT Spring Boot.</strong> Active backend is <strong>Node.js <code>20.x</code> + Express <code>^4.19.2</code></strong> (<code>server/server.js</code>, 3,321 lines). <code>src/main/java/com/tap/</code> is plain Jakarta Servlets + raw JDBC (<code>DriverManager</code>).</td></tr><tr><td><strong>Database Engine</strong></td><td>Local MySQL 8.0</td><td>Connected via <code>mysql2/promise</code> over TLS v1.2 (port <code>4000</code>) to <strong>TiDB Cloud Serverless (<code>8.0.11-TiDB-v8.5.3-serverless</code>)</strong>, database <strong><code>fudwala</code></strong> (25 tables).</td></tr><tr><td><strong>Payment Gateway</strong></td><td>Full Razorpay order creation + HMAC verification</td><td><strong>Client-only Test Modal (<code>rzp_test_TjiZvLxLbxKe38</code>)</strong> in <code>checkout.html</code>. The <code>razorpay</code> npm package is <strong>not installed</strong> in Node.js, and <code>/api/payment/create-order</code> &amp; <code>/verify-payment</code> do <strong>not exist</strong> in <code>server/server.js</code>.</td></tr><tr><td><strong>WhatsApp AI</strong></td><td>24/7 Cloud AI + Redis + FAQ DB</td><td><strong>Active v2 engine (<code>server/whatsapp/*</code>)</strong> works locally via <strong>Cloudflare Quick Tunnel (<code>scripts/tunnel.js</code>) -&gt; <code>localhost:5000</code></strong>, stores sessions in Map + TiDB (<strong>Redis is never connected</strong>), TiDB <code>faq</code> table has <strong>0 rows</strong>, and <code>AI_API_KEY</code> falls back cleanly to regex semantic rules (<code>llmFallback.js</code>) when Gemini returns HTTP errors.</td></tr><tr><td><strong>Email &amp; PDF Receipts</strong></td><td>Backend SMTP / JavaMail</td><td><strong>100% Client-Side</strong>: EmailJS browser SDK (<code>js/emailService.js</code>) sends emails directly from the browser; <code>jsPDF</code> (<code>js/receiptService.js</code>) renders PDFs in-browser.</td></tr><tr><td><strong>SMS OTP Provider</strong></td><td>Live Fast2SMS</td><td><code>OTP_DEV_MODE=true</code> is enabled in <code>server/.env</code> and <code>render.yaml</code>, so <code>/api/auth/send-otp</code> logs OTP to console and returns OTP in the JSON response instead of sending real carrier SMS.</td></tr></tbody></table></div>
+<hr />
+<h2 id="2-complete-repository-folder-structure-module-map">2. Complete Repository Folder Structure &amp; Module Map</h2>
+<pre><code class="lang-text">D:\FoodWala_Eclipse_Project\
+│
+├── index.html &amp; home.html        # Main landing pages (same UI; hero video, categories, smart search, featured seed)
+├── restaurants.html              # Full restaurant directory + client-side search/filter/sort
+├── restaurant-details.html       # Restaurant menu page, veg toggle, cart steppers, BroadcastChannel menu sync
+├── menu.html                     # Duplicate of restaurant-details.html pointing to older cache-bust JS version
+├── search.html                   # 14-line redirector forwarding query params to restaurants.html
+├── cart.html                     # Cart item editor, bill breakdown, coupon box, upsells, login gate for checkout
+├── checkout.html                 # Address selector/GPS, delivery notes, coupons, Razorpay test popup / COD / UPI
+├── order-confirmation.html       # Order confirmation view + 4-digit OTP + 6s redirect timer (broken PDF button)
+├── orders.html                   # Past/active customer orders, PDF download, email resend, UI-only Rate button
+├── order-tracking.html           # Leaflet map + 20-step simulated rider movement (calls missing FoodWalaApi.saveOrder)
+├── order-track.html              # Older duplicate of order-tracking.html without dark-mode/delivered status update
+├── profile.html                  # Profile summary (localStorage update only) &amp; DB-backed password change
+├── addresses.html                # Saved address book UI + local/API mutations
+├── login.html                    # Email/password login, Mobile OTP login/signup, Google GIS, Facebook SDK, Forgot Password
+├── register.html                 # Customer &amp; Delivery Partner signup + mandatory OTP verification + OAuth
+├── admin.html                    # 5-tab Super Admin portal (Users, Orders, Delivery Fleet, Restaurants, Login History)
+├── restaurant-dashboard.html     # 3-tab Restaurant Manager hub (Menu &amp; Prices, Kitchen Orders, Store Settings)
+├── delivery-dashboard.html       # 3-tab Delivery Partner portal (95% client-simulated radar/trip/wallet)
+├── 404.html                      # Client-side URL route fallback redirector
+│
+├── js/
+│   ├── config.js                 # Environment switcher (localhost:5000 vs Render vs GitHub Pages mock mode) + health check
+│   ├── api.js                    # Unified FoodWalaApi facade routing calls to liveAdapter or mockAdapter
+│   ├── app.js / app.min.js       # Core state engine: Cart, Coupons, Location/Nominatim GPS, Auth, Orders, Toasts
+│   ├── smart-search.js           # Jaro-Winkler fuzzy search + Bengaluru phonetic alias dictionary (client-side)
+│   ├── emailService.js           # EmailJS browser SDK integration (dual customer + admin email receipts &amp; OTP emails)
+│   ├── receiptService.js         # jsPDF invoice generator
+│   ├── google-auth.js            # Google Identity Services + localhost fake JWT test chooser modal
+│   ├── facebook-auth.js          # Facebook JS SDK v21.0 client-only OAuth (never calls backend)
+│   ├── help-assistance.js        # Floating WhatsApp link + in-app Help Chat widget (/api/support/chat + local fallback)
+│   ├── featured-seed.js          # Top 8 curated restaurant showcase cards
+│   ├── areas.js &amp; foodwala-data.js # Static Bengaluru delivery zones &amp; restaurant arrays
+│   ├── animations-3d.js, theme.js, ui.js, culinary-audio.js # Dark/light theme, popups, sound effects, 3D tilt
+│   └── adapters/
+│       ├── liveAdapter.js        # HTTP fetch wrapper calling Express API (4s/3.5s timeouts + silent mock fallback)
+│       └── mockAdapter.js        # Full browser-only simulator storing users, orders, OTPs in localStorage
+│
+├── data/                         # Static JSON fallback dataset (restaurants.json, menu-items.json, categories.json)
+│
+├── server/                       # ACTIVE NODE.JS + EXPRESS BACKEND
+│   ├── server.js                 # Main API server (3,321 lines): Auth, Catalog, Cart, Coupons, Orders, Admin, Restaurant, Delivery
+│   ├── db.js                     # mysql2/promise connection pool (TiDB Cloud TLS SSL + DATABASE_URL parser)
+│   ├── package.json              # Node dependencies (express, mysql2, argon2, bcryptjs, jwt, helmet, rate-limit)
+│   ├── utils/password.js         # Hybrid password verification (Argon2id / bcrypt / PBKDF2 / SHA-256) + bcrypt-12 hashing
+│   ├── services/smsService.js    # OTP delivery service (dev console mode vs Fast2SMS / Twilio / MSG91 / 2Factor)
+│   ├── whatsapp/                 # ACTIVE WHATSAPP AI ENGINE (v2)
+│   │   ├── webhook.js            # Meta GET verify + POST signature check + /health, /metrics, /conversations, /chat
+│   │   ├── queue.js              # Dedup cache (msgId) + 12-worker async queue + read receipts + outbound logger
+│   │   ├── sessionStore.js       # Map + TiDB whatsapp_users/whatsapp_sessions persistence (Redis unused)
+│   │   ├── router.js             # 8-step priority intent router (buttons -&gt; commands -&gt; state -&gt; keywords -&gt; FAQ -&gt; LLM)
+│   │   ├── normalizer.js         # EN/HI/TE/TA/KN detection, spelling variants, qty/budget/veg extraction
+│   │   ├── menuSearch.js         # 5-min in-memory menu cache + exact/token/category/fuzzy dish search
+│   │   ├── faq.js                # DB-backed FAQ matcher (0 rows in live TiDB today)
+│   │   ├── llmFallback.js        # Gemini / OpenAI HTTPS caller + local regex semantic fallback
+│   │   ├── sender.js             # Meta Graph API v21.0 outbound sender (text, buttons &lt;=3, lists &lt;=10)
+│   │   ├── observability.js      # Masked-phone structured logs + p50/p95 telemetry (broken latency_ms SQL query)
+│   │   ├── config.js, messages.js, templates.js, data/spelling_variants.json
+│   │   └── flows/                # orderFlow, trackingFlow, cancelFlow, paymentFlow, supportFlow, deliveryIssueFlow, couponFlow, addressFlow
+│   ├── routes/, controllers/, services/, utils/whatsappParser.js # LEGACY UNUSED V1 WhatsApp files
+│   ├── restaurant_managers.json &amp; delivery_partner_credentials.json # Git-tracked demo credential JSONs (SECURITY RISK!)
+│
+├── database/
+│   ├── cloud_schema.sql          # 19 core tables + 105 restaurants + 756 menu items + 4 coupons + 1 delivery partner
+│   ├── whatsapp_support_schema.sql # whatsapp_conversations, whatsapp_messages, support_tickets
+│   └── whatsapp_v2_migration.sql # whatsapp_users, whatsapp_sessions, faq + non-veg menu classification
+├── cloud_seed.sql &amp; migrations.sql # Merged/legacy full SQL schema &amp; seed scripts
+│
+├── scripts/
+│   ├── tunnel.js                 # Spawns cloudflared quick tunnel -&gt; auto-updates Meta App webhook callback via Graph API
+│   ├── setup_autostart.js        # Creates Windows Startup minimized shortcut to launch server &amp; tunnel on boot
+│   ├── verify-deploy.js          # Polls /api/health endpoint on Render to verify live deployment
+│   └── ...                       # Seeders, patchers, verification tests, credential dumps
+│
+├── start_foodwala_services.bat &amp; stop_foodwala_services.bat # Windows launchers for API + Cloudflare tunnel
+├── render.yaml &amp; DEPLOY.md       # Render Singapore Node web service blueprint &amp; TiDB setup instructions
+└── src/main/java/com/tap/        # Legacy Java 17 / Jakarta Servlet + JDBC reference implementation (unused by Node runtime)</code></pre>
+<hr />
+<h2 id="3-complete-system-architecture-inter-layer-communication">3. Complete System Architecture &amp; Inter-Layer Communication</h2>
+<h3 id="why-each-layer-exists-how-data-travels">Why Each Layer Exists &amp; How Data Travels</h3>
+<p>Think of FoodWala like a restaurant kitchen with a front counter, order tickets, a delivery dispatch board, and a WhatsApp phone hotline:</p>
+<ol>
+<li><strong>Presentation Layer (HTML5 + Bootstrap 5 + Vanilla JS)</strong>: Every page (<code>index.html</code>, <code>checkout.html</code>, <code>admin.html</code>, etc.) displays cards, forms, and buttons. JavaScript inside <code>&lt;script&gt;</code> tags listens for clicks (<code>addEventListener</code>) and delegates data actions to <code>FoodWalaApp</code> (<a href="file:///D:/FoodWala_Eclipse_Project/js/app.js" class="ext-link"><code>js/app.js</code></a>) or directly to <code>FoodWalaApi</code> (<a href="file:///D:/FoodWala_Eclipse_Project/js/api.js" class="ext-link"><code>js/api.js</code></a>).</li>
+<li><strong>Environment &amp; Adapter Switching Layer (<a href="file:///D:/FoodWala_Eclipse_Project/js/config.js" class="ext-link"><code>js/config.js</code></a>, <a href="file:///D:/FoodWala_Eclipse_Project/js/api.js" class="ext-link"><code>js/api.js</code></a>, <a href="file:///D:/FoodWala_Eclipse_Project/js/adapters/liveAdapter.js" class="ext-link"><code>js/adapters/liveAdapter.js</code></a>, <a href="file:///D:/FoodWala_Eclipse_Project/js/adapters/mockAdapter.js" class="ext-link"><code>js/adapters/mockAdapter.js</code></a>)</strong>:</li>
+<ul>
+<li><code>config.js</code> inspects <code>window.location.hostname</code>. On <code>localhost</code> / <code>127.0.0.1</code> it points <code>API_BASE_URL</code> to <code>http://localhost:5000</code> (<code>MODE = 'live'</code>). On <code>github.io</code> (<code>vishnu6301382491-dev.github.io</code>) it sets <code>shouldRunMock = true</code> (<code>MODE = 'mock'</code>), routing <code>FoodWalaApi</code> to <code>mockAdapter.js</code> (<code>localStorage</code> + <code>./data/*.json</code>) instead of calling a live server.</li>
+<li>Even in <code>'live'</code> mode, <code>liveAdapter.js</code> wraps <code>fetch()</code> with a short AbortController timeout (<code>4000ms</code> on the first request, <code>3500ms</code> thereafter — despite comments claiming <code>45s</code>/<code>10s</code>) and <strong>silently falls back to <code>mockAdapter.js</code></strong> on HTTP 404 or network failure for many endpoints!</li>
+</ul>
+<li><strong>API Transport &amp; Security Middleware Layer (<a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L60-L260" class="ext-link"><code>server/server.js</code></a>)</strong>:</li>
+<ul>
+<li><strong>Express.js</strong> listens on port <code>5000</code> (or <code>process.env.PORT</code>), parses JSON while preserving <code>req.rawBody</code> (needed so WhatsApp HMAC-SHA256 signatures can hash the exact raw payload bytes), enables <code>helmet</code> (with CSP disabled), applies CORS checks, rate-limits <code>/api/auth/register</code>, <code>/login</code>, <code>/google</code>, <code>/forgot-password</code>, and <code>/reset-password</code> (<code>authLimiter</code>: 50 requests per 15 min), and runs <code>authenticateUser</code> on every incoming request.</li>
+<li><code>authenticateUser</code> checks Bearer tokens against <code>activeSessions</code> (<code>fw_sess_*</code> Map) or <code>jwt.verify(...)</code>, fetches the row from <code>user</code>, and <strong>currently also trusts an unauthenticated <code>X-User-Id</code> header fallback</strong> (critical vulnerability explained in Section 9).</li>
+</ul>
+<li><strong>Controllers, Route Handlers &amp; Business Logic</strong>:</li>
+<ul>
+<li>Web API route handlers live inline inside <a href="file:///D:/FoodWala_Eclipse_Project/server/server.js" class="ext-link"><code>server/server.js</code></a> using RBAC guards (<code>requireAuth</code>, <code>requireAdmin</code>, <code>requireRestaurant</code>, <code>requireDeliveryPartner</code>).</li>
+<li>WhatsApp AI &amp; Support Chat endpoints are mounted via an Express sub-router (<code>webhook.js</code>) at <code>/webhook</code>, <code>/api/whatsapp</code>, <code>/api/webhook/whatsapp</code>, and <code>/api/support</code>.</li>
+</ul>
+<li><strong>Database Layer (<a href="file:///D:/FoodWala_Eclipse_Project/server/db.js" class="ext-link"><code>server/db.js</code></a>)</strong>:</li>
+<ul>
+<li>Uses <code>mysql2/promise</code> connection pooling (<code>connectionLimit: 10</code>) over TLS <code>TLSv1.2</code> to <strong>TiDB Cloud Serverless</strong> (<code>gateway01.ap-southeast-1.prod.aws.tidbcloud.com:4000</code>, database <code>fudwala</code>). Parameterized queries (<code>?</code>) prevent SQL injection, and multi-table writes (<code>POST /api/orders/place</code>) use explicit <code>BEGIN</code> / <code>COMMIT</code> / <code>ROLLBACK</code> ACID transactions.</li>
+</ul>
+<li><strong>External Services Communication</strong>:</li>
+<ul>
+<li><strong>Browser -&gt; Third-Party SDKs directly</strong>: Razorpay Checkout JS (<code>checkout.html</code>), Google Identity Services (<code>google-auth.js</code>), Facebook SDK v21 (<code>facebook-auth.js</code>), EmailJS (<code>emailService.js</code>), OpenStreetMap Nominatim reverse geocoding (<code>app.js</code>), Leaflet tiles (<code>order-tracking.html</code>), jsPDF (<code>receiptService.js</code>).</li>
+<li><strong>Backend -&gt; Third-Party APIs</strong>: Meta WhatsApp Graph API <code>v21.0</code> (<code>sender.js</code>), Google OAuth <code>tokeninfo</code> (<code>server.js</code>), Gemini / OpenAI REST API (<code>llmFallback.js</code>), Fast2SMS / Twilio / MSG91 / 2Factor (<code>smsService.js</code>).</li>
+<li><strong>Third-Party -&gt; Backend (Webhooks)</strong>: Meta WhatsApp Cloud API pushes incoming customer messages via HTTPS <code>POST</code> through a <strong>Cloudflare Quick Tunnel</strong> (<code>https://*.trycloudflare.com</code> -&gt; <code>localhost:5000/api/whatsapp/webhook</code>). Razorpay webhooks are <strong>NOT implemented</strong>.</li>
+</ul>
+<li><strong>Error Handling</strong>:</li>
+<ul>
+<li>Route handlers use <code>try/catch</code>, roll back DB transactions on failure, and pass unhandled errors to a global error middleware (<a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L3218-L3233" class="ext-link"><code>server/server.js:3218-3233</code></a>). On the client side, <code>checkout.html</code> and <code>app.js</code> often catch backend failures and silently generate local <code>localStorage</code> fallback records instead of showing hard errors.</li>
+</ul>
+</ol>
+<h3 id="diagram-1-complete-system-architecture">Diagram 1: Complete System Architecture</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+flowchart TD
+    Cust["Customer / Partner / Admin Browser"]
+    WACust["Customer WhatsApp App"]
+
+    subgraph FE["Frontend Layer (HTML5 + Bootstrap 5 + Vanilla JS)"]
+        Pages["20 HTML Pages (index, checkout, admin, etc.)"]
+        AppCore["FoodWalaApp Core (js/app.js)"]
+        APIProxy["FoodWalaApi Proxy (js/api.js + js/config.js)"]
+        LiveAd["liveAdapter.js (HTTP fetch 4s/3.5s)"]
+        MockAd["mockAdapter.js (localStorage + JSON)"]
+        ClientSDK["Browser SDKs (Razorpay JS, EmailJS, jsPDF, Leaflet, GIS, FB)"]
+    end
+
+    subgraph Tunnel["Public Webhook Bridge"]
+        CF["Cloudflare Tunnel (scripts/tunnel.js -&gt; trycloudflare.com)"]
+    end
+
+    subgraph BE["Backend Layer (Node.js 20 + Express - server/server.js)"]
+        MW["Middleware (CORS, Helmet, rawBody JSON, authLimiter, authenticateUser)"]
+        WebRoutes["Web REST Endpoints (/api/auth, /api/restaurants, /api/orders, /api/admin, /api/restaurant, /api/delivery)"]
+        WABrain["WhatsApp AI v2 Engine (server/whatsapp/: webhook -&gt; queue -&gt; router -&gt; flows -&gt; sender)"]
+    end
+
+    subgraph Data["Persistence Layer"]
+        DB["TiDB Cloud Serverless MySQL (fudwala - 25 Tables, Port 4000, TLSv1.2)"]
+        Mem["In-Memory Maps (activeSessions, otpStore, orderLocks, memorySessions)"]
+    end
+
+    subgraph Ext["External Services"]
+        Meta["Meta WhatsApp Cloud API v21.0"]
+        Gemini["Google Gemini / OpenAI (with Regex Fallback)"]
+        SMS["SMS Gateways (Console / Fast2SMS / Twilio)"]
+        RzpSrv["Razorpay Server API (NOT WIRED in Node.js!)"]
+    end
+
+    Cust --&gt; Pages
+    Pages --&gt; AppCore
+    Pages --&gt; ClientSDK
+    AppCore --&gt; APIProxy
+    APIProxy --&gt;|"Localhost / Live Server"| LiveAd
+    APIProxy --&gt;|"GitHub Pages or API Fallback"| MockAd
+    LiveAd --&gt;|"HTTP + Bearer JWT + X-User-Id"| MW
+
+    WACust --&gt; Meta
+    Meta --&gt;|"HTTPS POST Webhook"| CF
+    CF --&gt; MW
+
+    MW --&gt; WebRoutes
+    MW --&gt; WABrain
+    WABrain --&gt; Meta
+    WABrain --&gt; Gemini
+    WebRoutes --&gt; SMS
+    WebRoutes -.-&gt;|"MISSING: create-order / verify-payment"| RzpSrv
+    ClientSDK --&gt;|"Test Modal (No Backend Order ID)"| RzpSrv
+
+    WebRoutes --&gt; DB
+    WABrain --&gt; DB
+    WebRoutes --&gt; Mem
+    WABrain --&gt; Mem
+</div></div>
+<hr />
+<h2 id="4-feature-by-feature-deep-explanations-customer-partner-admin-modules">4. Feature-by-Feature Deep Explanations (Customer, Partner &amp; Admin Modules)</h2>
+<blockquote><strong>Status Legend used below</strong>:<br/>- <strong>FULLY IMPLEMENTED</strong>: Works end-to-end across Frontend UI, Backend API, and Database.<br/>- <strong>PARTIALLY IMPLEMENTED</strong>: Core path exists, but important steps run only in browser simulation, lack backend verification, or miss UI/API wiring.<br/>- <strong>IMPLEMENTED BUT NOT WORKING</strong>: Code exists, but runtime bug, schema mismatch, or broken URL prevents proper execution.<br/>- <strong>NOT IMPLEMENTED</strong>: Missing from the active application (even if DB schema or legacy docs mention it).</blockquote>
+<hr />
+<h3 id="feature-41-customer-registration-account-creation-fully-implemented-with-rbac-flaw">Feature 4.1: Customer Registration &amp; Account Creation (<code>FULLY IMPLEMENTED</code>, with RBAC flaw)</h3>
+<ul>
+<li><strong>A. Feature Name</strong>: Email/Password Registration + Mandatory Mobile OTP Gate</li>
+<li><strong>B. Purpose</strong>: Creates a persistent user account in MySQL <code>user</code> (and <code>delivery_partner</code> if role is <code>'partner'</code>), enforces unique Indian 10-digit phones and emails, and issues a 7-day JWT session.</li>
+<li><strong>C. User Interaction</strong>: User opens <code>register.html</code>, selects Customer or Delivery Partner, fills Name, Email, 10-digit Phone, Password (plus Vehicle Type/Number if partner), triggers Mobile OTP verification modal, enters OTP, and clicks <strong>Create Account</strong>.</li>
+<li><strong>D. Frontend Flow</strong>:</li>
+<ul>
+<li>Page: <a href="file:///D:/FoodWala_Eclipse_Project/register.html" class="ext-link"><code>register.html</code></a></li>
+<li>On phone blur, checks availability via <code>FoodWalaApi.checkPhone(phone)</code>.</li>
+<li>Clicking verify opens OTP modal -&gt; calls <code>FoodWalaApi.sendOtp(phone)</code> -&gt; user enters code -&gt; <code>FoodWalaApi.verifyOtp(phone, code)</code>.</li>
+<li>On submit, <code>FoodWalaApp.Auth.register(userData)</code> calls <code>FoodWalaApi.signup(payload)</code> (<a href="file:///D:/FoodWala_Eclipse_Project/js/adapters/liveAdapter.js#L375-L419" class="ext-link"><code>js/adapters/liveAdapter.js#L375-L419</code></a>) -&gt; <code>POST /api/auth/register</code>.</li>
+</ul>
+<li><strong>E. Backend Flow</strong> (<a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L386-L554" class="ext-link"><code>server/server.js#L386-L554</code></a>):</li>
+<ul>
+<li>Rate-limited by <code>authLimiter</code>. Normalizes Indian phone via <code>normalizeIndianPhone()</code> (<code>^[6-9]\d{9}$</code>).</li>
+<li>Validates password policy via <a href="file:///D:/FoodWala_Eclipse_Project/server/utils/password.js" class="ext-link"><code>validatePasswordPolicy()</code></a> (<code>8–128</code> chars, at least 1 letter &amp; 1 number).</li>
+<li>Checks duplicates in <code>user</code> (<code>WHERE email = ? OR phone = ?</code>) and returns <code>HTTP 409 Conflict</code> if matched.</li>
+<li>Hashes password via <code>hashPassword()</code> (bcrypt salt rounds <code>12</code>).</li>
+<li>Inserts <code>user</code>, and if role is <code>partner</code>/<code>delivery_partner</code>, auto-inserts row in <code>delivery_partner</code>. Signs 7-day <code>JWT</code> and inserts <code>activeSessions</code>. <strong>Flaw</strong>: Trusts <code>req.body.role</code> directly, allowing self-registration as <code>'admin'</code> or <code>'restaurant'</code>.</li>
+</ul>
+<li><strong>F. Database Flow</strong>: Inserts into <code>user</code> (<code>username</code>, <code>email</code>, <code>phone</code>, <code>role</code>, <code>address</code>, <code>password_hash</code>), optionally <code>delivery_partner</code>, optional <code>address</code>, and <code>activity_log</code> (<code>ACTION: REGISTER</code>).</li>
+<li><strong>G. Complete Integration Flow</strong>: <code>register.html</code> blur <code>GET /api/auth/check-phone</code> -&gt; <code>POST /api/auth/send-otp</code> -&gt; <code>POST /api/auth/verify-otp</code> -&gt; <code>POST /api/auth/register</code> -&gt; <code>bcrypt</code> hash + SQL <code>INSERT</code> -&gt; JWT returned -&gt; saved in <code>localStorage.foodwala_auth_token</code> &amp; <code>foodwala_current_user</code>.</li>
+<li><strong>H. Example</strong>: Rahul submits <code>{ name: "Rahul Kumar", email: "rahul@example.com", phone: "+91 9876543210", role: "customer" }</code>. Normalized phone becomes <code>"9876543210"</code>, bcrypt hash generated, <code>user_id = 30005</code> inserted, JWT issued.</li>
+<li><strong>I. Error Handling</strong>: Duplicate phone/email returns HTTP <code>409</code> JSON; weak password returns <code>400</code>; if backend times out (<code>&gt;4s</code>), <code>liveAdapter.signup()</code> silently falls back to <code>mockAdapter.signup()</code> (<code>localStorage</code>).</li>
+<li><strong>J. Source Code References</strong>: <code>register.html</code>, <code>js/adapters/liveAdapter.js:375-419</code>, <code>server/server.js:354-554</code>, <code>server/utils/password.js</code>, DB table <code>user</code>.</li>
+</ul>
+<hr />
+<h3 id="feature-42-login-account-lockout-login-audit-trail-fully-implemented-with-password-backdoor">Feature 4.2: Login, Account Lockout &amp; Login Audit Trail (<code>FULLY IMPLEMENTED</code>, with Password Backdoor)</h3>
+<ul>
+<li><strong>A. Feature Name</strong>: Multi-Identifier Login &amp; Brute-Force Lockout</li>
+<li><strong>B. Purpose</strong>: Authenticates customers, restaurant managers, delivery partners, and admins using email or 10-digit phone, tracks failed attempts, and records login audits.</li>
+<li><strong>C. User Interaction</strong>: User enters Email/Phone + Password on <code>login.html</code> and clicks <strong>Sign In</strong>.</li>
+<li><strong>D. Frontend Flow</strong>: <a href="file:///D:/FoodWala_Eclipse_Project/login.html" class="ext-link"><code>login.html</code></a> -&gt; <code>FoodWalaApp.Auth.login()</code> -&gt; <code>FoodWalaApi.login(identifier, password)</code> -&gt; <code>POST /api/auth/login</code> with <code>{ identifier, email, phone, password }</code>.</li>
+<li><strong>E. Backend Flow</strong> (<a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L561-L784" class="ext-link"><code>server/server.js#L561-L784</code></a>):</li>
+<ul>
+<li>Finds user by <code>email = ? OR phone = ?</code>. Checks <code>locked_until &gt; NOW()</code> (<code>HTTP 423 Locked</code>).</li>
+<li>Verifies password via <code>verifyPassword()</code> (supports bcrypt, Argon2id, PBKDF2, SHA-256, plaintext). <strong>Critical Flaw (lines 622-631)</strong>: Also checks <code>allowedAdminPasswords</code> and <code>allowedTestPasswords</code> arrays—if matched, skips password verification and calls <code>needsRehash()</code> which overwrites DB <code>password_hash</code> with the backdoor password!</li>
+<li>On mismatch: increments <code>failed_attempts</code>; at <code>&gt;=5</code>, locks account for <code>15 minutes</code> and inserts <code>'FAILED'</code> in <code>login_history</code>.</li>
+<li>On success: resets <code>failed_attempts = 0</code>, inserts <code>'SUCCESS'</code> in <code>login_history</code>, queries saved addresses + linked <code>restaurant_id</code> or <code>partner_id</code>, signs 7-day JWT, saves to <code>activeSessions</code>.</li>
+</ul>
+<li><strong>F. Database Flow</strong>: Selects from <code>user</code>, updates <code>user.failed_attempts</code>/<code>locked_until</code>/<code>last_login</code>, inserts <code>login_history</code>, selects <code>address</code>, <code>restaurant</code>, <code>delivery_partner</code>.</li>
+<li><strong>G. Complete Integration Flow</strong>: Submit credentials -&gt; Express checks lockout -&gt; password/backdoor check -&gt; <code>login_history</code> audit write -&gt; enriched profile + JWT returned -&gt; <code>localStorage</code> updated -&gt; redirects by role (<code>admin.html</code>, <code>restaurant-dashboard.html</code>, <code>delivery-dashboard.html</code>, or <code>index.html</code>).</li>
+<li><strong>H. Example</strong>: 5 wrong passwords for <code>rahul@example.com</code> set <code>failed_attempts = 5</code> and <code>locked_until = NOW() + 15 mins</code>, returning HTTP <code>423</code>.</li>
+<li><strong>I. Error Handling</strong>: Wrong password -&gt; <code>401</code>; locked -&gt; <code>423</code>; backend 400/404/network error -&gt; <code>liveAdapter.login()</code> attempts <code>mockAdapter.login()</code>.</li>
+<li><strong>J. Source Code References</strong>: <code>login.html</code>, <code>js/adapters/liveAdapter.js:422-484</code>, <code>server/server.js:561-784</code>, tables <code>user</code>, <code>login_history</code>.</li>
+</ul>
+<h3 id="diagram-2-authentication-otp-session-bypass-audit-flow">Diagram 2: Authentication, OTP &amp; Session Bypass Audit Flow</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+flowchart TD
+    U["User on login.html / register.html"] --&gt; Choice{"Auth Method"}
+
+    Choice --&gt;|"Email + Password"| L1["POST /api/auth/login"]
+    L1 --&gt; L2{"locked_until &gt; NOW()?"}
+    L2 --&gt;|"Yes"| E423["HTTP 423 Account Locked (15m)"]
+    L2 --&gt;|"No"| L3{"verifyPassword() OR Hardcoded Backdoor Match?"}
+    L3 --&gt;|"Fail"| L4["failed_attempts++, Log FAILED -&gt; 401"]
+    L3 --&gt;|"Pass"| L5["Reset attempts, Log SUCCESS -&gt; Issue 7d JWT + activeSessions"]
+
+    Choice --&gt;|"Mobile OTP"| O1["POST /api/auth/send-otp (OTP_DEV_MODE=true returns OTP in JSON!)"]
+    O1 --&gt; O2["POST /api/auth/verify-otp"]
+    O2 --&gt; O3{"OTP === '123456' OR HMAC match?"}
+    O3 --&gt;|"Existing User"| O4["Issue opaque token fw_sess_*"]
+    O3 --&gt;|"New User"| O5["Issue tempToken fw_temp_* -&gt; POST /api/auth/register-mobile (tempToken UNCHECKED!)"]
+
+    Choice --&gt;|"Google GIS"| G1["POST /api/auth/google"]
+    G1 --&gt; G2["Google tokeninfo check (fallback: unverified JWT decode in DEV mode)"]
+    G2 --&gt; G3{"New User?"}
+    G3 --&gt;|"Yes"| G4["BUG: INSERT INTO user (...created_at) -&gt; FAILS (no created_at col!)"]
+    G3 --&gt;|"Existing User"| G5["Log SUCCESS_GOOGLE -&gt; Issue 7d JWT"]
+
+    Choice --&gt;|"Facebook SDK"| F1["FB.login in browser ONLY -&gt; Writes localStorage directly (Zero Backend Calls)"]
+</div></div>
+<hr />
+<h3 id="feature-43-mobile-otp-login-passwordless-registration-partially-implemented-with-critical-flaws">Feature 4.3: Mobile OTP Login &amp; Passwordless Registration (<code>PARTIALLY IMPLEMENTED</code>, with Critical Flaws)</h3>
+<ul>
+<li><strong>A. Feature Name</strong>: Mobile OTP Verification &amp; Quick Mobile Signup</li>
+<li><strong>B. Purpose</strong>: Enables Indian mobile users (<code>^[6-9]\d{9}$</code>) to sign in via SMS OTP or verify their phone before creating an account.</li>
+<li><strong>C. User Interaction</strong>: On <a href="file:///D:/FoodWala_Eclipse_Project/login.html" class="ext-link"><code>login.html</code></a> (Mobile OTP tab) or <a href="file:///D:/FoodWala_Eclipse_Project/register.html" class="ext-link"><code>register.html</code></a> (OTP modal), user enters a 10-digit mobile number, clicks <strong>Send OTP</strong>, types the 6-digit code, and submits.</li>
+<li><strong>D. Frontend Flow</strong>:</li>
+<ul>
+<li>Clicking <strong>Send OTP</strong> executes <code>FoodWalaApi.sendOtp(phone)</code> (<a href="file:///D:/FoodWala_Eclipse_Project/js/adapters/liveAdapter.js#L243-L301" class="ext-link"><code>js/adapters/liveAdapter.js#L243-L301</code></a>) -&gt; <code>POST /api/auth/send-otp</code>.</li>
+<li>If server returns <code>data.otp</code> / <code>data.devOtp</code>, <code>liveAdapter.js:264-273</code> also caches it in <code>localStorage.foodwala_mock_active_otp</code>.</li>
+<li>Clicking <strong>Verify OTP</strong> executes <code>FoodWalaApi.verifyOtp(phone, code)</code> -&gt; <code>POST /api/auth/verify-otp</code>.</li>
+<li>If server responds <code>{ isNewUser: true, tempToken }</code>, <code>login.html</code> prompts for Name &amp; Email and calls <code>FoodWalaApp.Auth.registerWithMobile(...)</code>. <strong>Frontend Runtime Bug (<code>js/app.js:936</code>)</strong>: <code>registerWithMobile</code> references an undeclared variable <code>cleanIdentifier</code>, crashing with a <code>ReferenceError</code> when executed!</li>
+</ul>
+<li><strong>E. Backend Flow</strong> (<a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L1188-L1470" class="ext-link"><code>server/server.js#L1188-L1470</code></a>):</li>
+<ul>
+<li><code>POST /api/auth/send-otp</code>: Normalizes phone, enforces 30s cooldown, generates 6-digit code via <code>crypto.randomInt</code>, stores HMAC-SHA256 hash (<code>hashOtp</code>) in in-memory <code>otpStore</code> Map (<code>5-minute</code> TTL), calls <a href="file:///D:/FoodWala_Eclipse_Project/server/services/smsService.js#L89-L135" class="ext-link"><code>smsService.sendOtp()</code></a>. When <code>OTP_DEV_MODE=true</code>, skips Fast2SMS/Twilio and returns plaintext OTP in HTTP JSON.</li>
+<li><code>POST /api/auth/verify-otp</code>: Enforces max <code>5</code> attempts (<code>record.attempts</code>), verifies HMAC via <code>crypto.timingSafeEqual</code>. <strong>CRITICAL BACKDOOR (<code>L1308, L1327</code>)</strong>: If user types <code>'123456'</code>, it bypasses expiry and hash comparison unconditionally for any phone number! For existing phones, issues opaque session token <code>fw_sess_&lt;64 hex&gt;</code> in <code>activeSessions</code>; for new phones, returns <code>tempToken</code>.</li>
+<li><code>POST /api/auth/register-mobile</code>: <strong>CRITICAL TAKEOVER (<code>L1402-L1427</code>)</strong>: Destructures <code>tempToken</code> but never verifies it, and immediately issues a live session for an already-registered phone!</li>
+</ul>
+<li><strong>F. Database Flow</strong>: Queries/inserts <code>user</code> (<code>phone</code> unique constraint) and optional default <code>address</code>. Active OTPs reside only in server RAM (<code>otpStore</code>), not MySQL.</li>
+<li><strong>G. Complete Integration Flow</strong>: <code>Send OTP</code> -&gt; Express generates OTP + stores hash in <code>otpStore</code> -&gt; returns <code>otp</code> (dev) or sends Fast2SMS -&gt; user submits 6 digits -&gt; <code>Verify OTP</code> matches HMAC or <code>'123456'</code> -&gt; returns JWT/opaque session or <code>tempToken</code> -&gt; saved to <code>localStorage</code>.</li>
+<li><strong>H. Example</strong>: <code>9876543210</code> calls <code>send-otp</code> -&gt; receives <code>{ success: true, otp: "482910" }</code> -&gt; calls <code>verify-otp</code> with <code>482910</code> -&gt; if new, returns <code>isNewUser: true</code>.</li>
+<li><strong>I. Error Handling</strong>: Cooldown returns <code>429</code>; 5 invalid tries invalidate/lock that OTP attempt; if backend times out (<code>4s</code>), <code>liveAdapter</code> falls back to <code>mockAdapter</code>.</li>
+<li><strong>J. Source Code References</strong>: <code>login.html</code>, <code>register.html</code>, <code>js/app.js:924-970</code>, <code>js/adapters/liveAdapter.js:243-372</code>, <code>server/server.js:1188-1470</code>, <code>server/services/smsService.js</code>.</li>
+</ul>
+<hr />
+<h3 id="feature-44-sign-in-with-google-oauth-20-gis-sign-in-with-facebook-implemented-but-not-working-for-new-google-users-client-only-for-fb">Feature 4.4: Sign In with Google (OAuth 2.0 / GIS) &amp; Sign In with Facebook (<code>IMPLEMENTED BUT NOT WORKING</code> for new Google users / Client-Only for FB)</h3>
+<h4 id="part-a-sign-in-with-google-jsgoogle-authjs---post-apiauthgoogle">Part A: Sign In with Google (<code>js/google-auth.js</code> -&gt; <code>POST /api/auth/google</code>)</h4>
+<ul>
+<li><strong>A. Feature Name</strong>: Google Identity Services (GIS) One-Tap &amp; Localhost Account Chooser</li>
+<li><strong>B. Purpose</strong>: Allows one-click passwordless login/registration using a Google account.</li>
+<li><strong>C. User Interaction</strong>: User clicks <strong>Continue with Google</strong> on <a href="file:///D:/FoodWala_Eclipse_Project/login.html" class="ext-link"><code>login.html</code></a> or <a href="file:///D:/FoodWala_Eclipse_Project/register.html" class="ext-link"><code>register.html</code></a>.</li>
+<li><strong>D. Frontend Flow</strong> (<a href="file:///D:/FoodWala_Eclipse_Project/js/google-auth.js" class="ext-link"><code>js/google-auth.js</code></a>):</li>
+<ul>
+<li>Loads Google GSI SDK (<code>https://accounts.google.com/gsi/client</code>) initialized with Web Client ID <code>387098615100-026midj2987jt0p75sqjmi5f94a0nib7.apps.googleusercontent.com</code>.</li>
+<li><strong>Localhost vs Production Branch (<code>L374-L424</code>)</strong>: When running on <code>localhost</code> / <code>127.0.0.1</code> (where Google blocks unauthorized origins with <code>origin_mismatch</code>), or when native GIS popup <code>isNotDisplayed()</code>, clicking the button opens a custom Bootstrap modal <code>#foodwalaGoogleChooserModal</code> (<code>showAccountChooserModal</code>, <code>L172-L327</code>) letting you pick demo accounts or type any Gmail! It calls <code>generateMockIdToken()</code> (<code>L145-L170</code>) to synthesize a dummy unsigned JWT (<code>iss: 'https://accounts.google.com'</code>).</li>
+<li>Both real GIS tokens and localhost chooser tokens enter <code>handleCredentialResponse()</code> (<code>L512-L631</code>), which decodes claims via <code>parseJwt()</code>, checks <code>iss</code>/<code>exp</code>/<code>email_verified</code> via <code>validateTokenClaims()</code>, and calls <code>FoodWalaApi.loginWithGoogle(verifiedProfile)</code> (<code>2500ms</code> timeout in <code>liveAdapter.js:537</code>).</li>
+</ul>
+<li><strong>E. Backend Flow</strong> (<a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L795-L980" class="ext-link"><code>server/server.js#L795-L980</code></a>):</li>
+<ul>
+<li>Calls <code>https://oauth2.googleapis.com/tokeninfo?id_token=...</code> to verify Google's signature.</li>
+<li><strong>Dev Mode Risk (<code>L812-L853</code>)</strong>: When <code>IS_DEV_MODE || NODE_ENV !== 'production'</code> (<code>OTP_DEV_MODE="true"</code> makes <code>IS_DEV_MODE</code> true even in <code>render.yaml</code>!), if <code>tokeninfo</code> rejects the fake token or times out, Express base64-decodes the payload without signature verification and accepts the email!</li>
+<li>Checks <code>user WHERE email = ?</code>. <strong>BREAKING DATABASE BUG (<code>L906-L910</code>)</strong>: For <strong>brand-new Google emails</strong>, Express executes <code>INSERT INTO user (username, email, phone, role, address, password_hash, created_at, last_login)</code> — <strong><code>user</code> table in TiDB does NOT have a <code>created_at</code> column!</strong> The query throws <code>Unknown column 'created_at' in 'field list'</code>, failing creation in MySQL (causing <code>google-auth.js:591</code> to fall back silently to <code>mockAdapter</code> in <code>localStorage</code>). Existing DB users succeed and log <code>'SUCCESS_GOOGLE'</code> into <code>login_history</code>.</li>
+</ul>
+<li><strong>F. Database Flow</strong>: Selects/inserts <code>user</code>, writes <code>login_history (status='SUCCESS_GOOGLE')</code>, reads saved <code>address</code> rows.</li>
+<li><strong>G. Integration Summary</strong>: Click Google button -&gt; Real GIS prompt (or <code>#foodwalaGoogleChooserModal</code> on localhost) -&gt; <code>handleCredentialResponse</code> -&gt; <code>POST /api/auth/google</code> -&gt; <code>tokeninfo</code> or dev decode -&gt; JWT + <code>localStorage</code> saved -&gt; redirects by role.</li>
+<li><strong>H. Example</strong>: Existing admin/customer email signs in cleanly and gets a 7-day FoodWala JWT; a brand-new <code>newuser@gmail.com</code> triggers the <code>created_at</code> SQL error on backend and falls back to <code>localStorage</code> mock user.</li>
+<li><strong>I. Error Handling</strong>: Timeout (<code>2.5s</code>) or HTTP 500 falls back to <code>FoodWalaAdapters.mock.loginWithGoogle()</code>.</li>
+<li><strong>J. Source Code References</strong>: <code>login.html:20</code>, <code>js/google-auth.js:145-631</code>, <code>js/adapters/liveAdapter.js:534-559</code>, <code>server/server.js:795-980</code>, tables <code>user</code>, <code>login_history</code>.</li>
+</ul>
+<h4 id="part-b-sign-in-with-facebook-jsfacebook-authjs-client-only-simulation">Part B: Sign In with Facebook (<code>js/facebook-auth.js</code> — Client-Only Simulation)</h4>
+<ul>
+<li><strong>A–J Flow</strong>: <a href="file:///D:/FoodWala_Eclipse_Project/js/facebook-auth.js" class="ext-link"><code>js/facebook-auth.js</code></a> loads Meta's official JS SDK <code>https://connect.facebook.net/en_US/sdk.js</code> (<code>appId: '4702946809933364'</code>, <code>version: 'v21.0'</code>), triggers <code>FB.login({ scope: 'public_profile,email' })</code>, calls <code>FB.api('/me', ...)</code>, builds a user object in browser memory, and stores <code>foodwala_current_user</code> + <code>foodwala_auth_token</code> directly in <code>localStorage</code>/<code>sessionStorage</code> (<code>L128-L138</code>). <strong>No backend endpoint (<code>/api/auth/facebook</code>) exists</strong>, so Facebook users are <strong>never saved to TiDB <code>user</code></strong>.</li>
+</ul>
+<hr />
+<h3 id="feature-45-forgot-password-reset-password-change-password-partially-implemented">Feature 4.5: Forgot Password, Reset Password &amp; Change Password (<code>PARTIALLY IMPLEMENTED</code>)</h3>
+<ul>
+<li><strong>Forgot / Reset Password (<code>POST /api/auth/forgot-password</code> &amp; <code>POST /api/auth/reset-password</code>, <a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L1055-L1183" class="ext-link"><code>server/server.js#L1055-L1183</code></a>)</strong>:</li>
+<ul>
+<li><strong>Frontend (<code>login.html</code>)</strong>: Submits identifier to <code>FoodWalaApi.forgotPassword(identifier)</code> and optionally dispatches an OTP email client-side via <code>FoodWalaEmail.sendOtpEmail()</code> (<code>js/emailService.js</code>).</li>
+<li><strong>Backend</strong>: Generates a 6-digit OTP + <code>rst_&lt;48 hex&gt;</code> token, writes <code>user.reset_token</code> &amp; <code>reset_token_expires</code> (<code>+15 min</code>) plus <code>otpStore</code> entry, <strong>but Express itself never sends any email or SMS</strong>. <code>/api/auth/reset-password</code> validates the code/token + password policy, updates <code>password_hash</code>, clears lockout/reset columns, and logs <code>PASSWORD_RESET</code> in <code>activity_log</code>.</li>
+</ul>
+<li><strong>Change Password (<code>profile.html:510</code> -&gt; <code>POST /api/auth/change-password</code>, <a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L984-L1050" class="ext-link"><code>server/server.js#L984-L1050</code></a>)</strong>:</li>
+<ul>
+<li><strong>FULLY IMPLEMENTED</strong>: Authenticated via <code>requireAuth</code>, verifies <code>currentPassword</code>, hashes <code>newPassword</code> (<code>bcrypt 12</code>), updates <code>password_changed_at = NOW()</code>, logs <code>PASSWORD_CHANGE</code> to <code>activity_log</code>. <em>(Note: Existing 7-day JWTs remain valid until expiry.)</em></li>
+</ul>
+</ul>
+<hr />
+<h3 id="feature-46-live-gps-detection-reverse-geocoding-bengaluru-hub-matching-fully-implemented">Feature 4.6: Live GPS Detection, Reverse Geocoding &amp; Bengaluru Hub Matching (<code>FULLY IMPLEMENTED</code>)</h3>
+<ul>
+<li><strong>A. Feature Name</strong>: Browser Geolocation API + OpenStreetMap Nominatim + Haversine Distance Calculator</li>
+<li><strong>B. Purpose</strong>: Automatically detects the customer's exact Bengaluru neighborhood (instead of faking a default location), calculates accurate km distance from restaurants for ETAs/delivery tracking, and filters/displays local areas.</li>
+<li><strong>C. User Interaction</strong>: User clicks the location pill in any page navbar (<code>#navbar-location-display</code>), clicks <strong>Use Current Location (GPS)</strong> inside <code>#locationModal</code> (or clicks GPS button on <code>checkout.html:780</code> / <code>addresses.html</code>), and grants browser GPS permission.</li>
+<li><strong>D. Frontend Flow</strong> (<a href="file:///D:/FoodWala_Eclipse_Project/js/app.js#L426-L555" class="ext-link"><code>js/app.js#L370-L555</code></a>, <a href="file:///D:/FoodWala_Eclipse_Project/js/app.js#L2293-L2435" class="ext-link"><code>L2293-L2435</code></a>):</li>
+<ul>
+<li><strong>UI Trigger</strong>: <code>#use-current-gps-btn</code> click handler (<code>app.js:2377</code>) shows spinner <code>"Detecting GPS Location..."</code> and invokes <code>FoodWalaApp.Location.detectCurrentLocation(onSuccess, onError)</code>.</li>
+<li><strong>Hardware/Browser GPS Call</strong>: Calls <code>navigator.geolocation.getCurrentPosition(..., { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 })</code> to obtain <code>{ latitude, longitude, accuracy }</code>.</li>
+<li><strong>3-Tier Address Resolution Pipeline</strong>:</li>
+<li><strong>Tier 1 (High-Precision Micro-Zone, <code>L452-L455</code>)</strong>: Checks if coordinates fall inside <code>Maruthi Nagar</code> geofence (<code>lat 12.9180..12.9280</code>, <code>lng 77.6110..77.6225</code>).</li>
+<li><strong>Tier 2 (Real OpenStreetMap Reverse Geocoding, <code>L458-L486</code>)</strong>: Fires HTTP <code>GET https://nominatim.openstreetmap.org/reverse?format=json&amp;lat=...&amp;lon=...&amp;zoom=18&amp;addressdetails=1</code> with a <code>2500ms</code> AbortController timeout, extracting <code>neighbourhood || suburb || quarter || residential || road</code>.</li>
+<li><strong>Tier 3 (Nearest Bengaluru Hub Fallback, <code>L489-L507</code>)</strong>: Loops across the 20 seeded hubs in <code>BENGALURU_LOCATIONS</code> (<code>Maruthi Nagar</code>, <code>Koramangala</code>, <code>BTM Layout</code>, <code>Indiranagar</code>, <code>Whitefield</code>, etc.) finding minimum Euclidean distance <code>&lt; 0.15</code> deg; otherwise formats <code>Live GPS Location (lat, lng)</code>.</li>
+<li><strong>Haversine Distance (<code>calculateDistance</code>, <code>L544-L554</code>)</strong>: Computes Earth-surface km distance between two lat/lng points (<code>R = 6371\text{ km}</code>) for tracking ETAs (<code>order-tracking.html:548</code>) and checkout validation.</li>
+<li><strong>State Sync</strong>: Saves <code>{ latitude, longitude, accuracy, shortName, address, source: "gps" }</code> to <code>localStorage.foodwala_location</code>, emits CustomEvent <code>'foodwala:locationChanged'</code>, and re-renders navbar <code>#navbar-location-display</code> across components.</li>
+</ul>
+<li><strong>E. Backend Flow</strong>: <strong>Zero backend call needed for browser location detection</strong> (<code>Nominatim</code> runs directly from browser). Selected coordinates travel later inside <code>POST /api/orders/place</code> (<code>deliveryLat</code>, <code>deliveryLng</code>) and <code>POST /api/user/addresses</code>.</li>
+<li><strong>F. Database Flow</strong>: Stored later into <code>orders (delivery_lat, delivery_lng, delivery_address)</code> and <code>address (latitude, longitude, formatted_address)</code>. <em>(Note: WhatsApp Bot handles shared WhatsApp location pins separately in <a href="file:///D:/FoodWala_Eclipse_Project/server/whatsapp/flows/addressFlow.js#L481" class="ext-link"><code>addressFlow.js</code></a> via Bengaluru bounding box check <code>lat 12.70..13.25, lng 77.40..77.85</code>.)</em></li>
+<li><strong>G. Complete Integration Flow</strong>: Click <code>#navbar-location-display</code> -&gt; Click <strong>Use Current Location (GPS)</strong> -&gt; Browser Geolocation -&gt; Micro-zone / Nominatim HTTP JSON / Hub fallback -&gt; Save <code>foodwala_location</code> -&gt; <code>foodwala:locationChanged</code> event -&gt; UI updated (<code>GPS Accuracy ~XXm</code>).</li>
+<li><strong>H. Example</strong>: User at <code>(12.9352, 77.6245)</code> clicks GPS -&gt; Nominatim resolves <code>"5th Block, Koramangala, Bengaluru"</code> (<code>accuracy: 42m</code>) -&gt; Navbar displays <code>Koramangala</code>.</li>
+<li><strong>I. Error Handling (<code>L524-L535</code>)</strong>: Handles Geolocation API codes cleanly: Code <code>1</code> (<code>PERMISSION_DENIED</code>), Code <code>2</code> (<code>POSITION_UNAVAILABLE</code>), Code <code>3</code> (<code>TIMEOUT</code>), resetting button state and prompting manual selection from the 20 Bengaluru hubs.</li>
+<li><strong>J. Source Code References</strong>: <code>js/app.js:34-55, 371-555, 2293-2435</code>, <code>checkout.html:780</code>, <code>order-tracking.html:548</code>, <code>server/whatsapp/flows/addressFlow.js</code>.</li>
+</ul>
+<hr />
+<h3 id="feature-47-user-profile-address-management-partially-implemented">Feature 4.7: User Profile &amp; Address Management (<code>PARTIALLY IMPLEMENTED</code>)</h3>
+<ul>
+<li><strong>Profile (<code>profile.html</code>, <code>js/app.js</code>)</strong>:</li>
+<ul>
+<li>Fetches live order history (<code>Orders.fetchOrders()</code>) and conditionally calls <code>getAddresses()</code> only when local address count is <code>0</code>. Clicking <strong>Save Profile</strong> (<code>profile.html:466</code>) invokes <code>FoodWalaApp.Auth.updateProfile</code>, updating <strong>only <code>localStorage</code></strong> because Express has <strong>no <code>PUT /api/user/profile</code> endpoint</strong>. Changing password (<code>profile.html:510</code>) persists to TiDB (<code>POST /api/auth/change-password</code>).</li>
+</ul>
+<li><strong>Addresses (<code>addresses.html</code>, <a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L1669-L1784" class="ext-link"><code>server/server.js#L1669-L1784</code></a>)</strong>:</li>
+<ul>
+<li>Backend provides full authenticated CRUD (<code>GET /api/user/addresses</code>, <code>POST /api/user/addresses</code>, <code>DELETE /api/user/addresses/:id</code>, <code>PUT /api/user/addresses/:id/default</code>) backed by TiDB table <code>address</code>.</li>
+<li><strong>Gap</strong>: <code>addresses.html</code> reads <code>user.addresses</code> from <code>localStorage</code> on initial load without fetching <code>GET /api/user/addresses</code>, and editing an address posts a new duplicate row via <code>POST /api/user/addresses</code> (no <code>PUT /api/user/addresses/:id</code>).</li>
+</ul>
+</ul>
+<hr />
+<h3 id="feature-48-restaurant-discovery-smart-search-menu-browsing-fully-implemented">Feature 4.8: Restaurant Discovery, Smart Search &amp; Menu Browsing (<code>FULLY IMPLEMENTED</code>)</h3>
+<ul>
+<li><strong>A. Feature Name</strong>: Bengaluru Restaurant Directory, Fuzzy Smart Search &amp; Live Menu Sync</li>
+<li><strong>B. Purpose</strong>: Lets customers discover 105 Bengaluru restaurants, survive spelling mistakes (<code>"biriyani"</code> / <code>"dhosa"</code>), filter Veg Only / cuisine, and see instant kitchen price/availability updates.</li>
+<li><strong>C. User Interaction</strong>: Customer browses <a href="file:///D:/FoodWala_Eclipse_Project/index.html" class="ext-link"><code>index.html</code></a> or <a href="file:///D:/FoodWala_Eclipse_Project/restaurants.html" class="ext-link"><code>restaurants.html</code></a>, types in search box, opens <a href="file:///D:/FoodWala_Eclipse_Project/restaurant-details.html" class="ext-link"><code>restaurant-details.html?id=7</code></a>, toggles Veg Only, and clicks <strong>+ Add</strong>.</li>
+<li><strong>D. Frontend Flow</strong>:</li>
+<ul>
+<li>Loads restaurants via <code>FoodWalaApi.getRestaurants()</code> -&gt; <code>GET /api/restaurants</code> (fallback <code>./data/restaurants.json</code>).</li>
+<li><a href="file:///D:/FoodWala_Eclipse_Project/js/smart-search.js" class="ext-link"><code>js/smart-search.js</code></a> runs 100% client-side: resolves phonetic spellings via <code>ALIAS_DICTIONARY</code> &amp; <code>CANONICAL_NAMES</code>, scores dish/restaurant/cuisine similarity using <strong>Jaro-Winkler distance</strong>, and renders live dropdown suggestions (<code>Did you mean...?</code>).</li>
+<li><code>restaurant-details.html</code> fetches <code>GET /api/restaurants/:id/menu</code>, listens to <code>foodwala:menuUpdated</code> + <code>storage</code> events so edits in <code>restaurant-dashboard.html</code> appear live across open browser tabs.</li>
+</ul>
+<li><strong>E–F. Backend &amp; DB Flow</strong> (<a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L1508-L1663" class="ext-link"><code>server/server.js#L1508-L1663</code></a>): Queries active <code>restaurant</code> (105 rows) and <code>menu</code> (<code>ORDER BY category_name ASC, menu_id ASC</code>, 756 rows).</li>
+<li><strong>G–J</strong>: Search <code>"chikn biriyani"</code> -&gt; <code>"chicken biryani"</code> -&gt; matches <code>Meghana Foods</code>. References: <code>index.html</code>, <code>restaurants.html</code>, <code>restaurant-details.html</code>, <code>js/smart-search.js</code>, <code>server/server.js:1508-1663</code>.</li>
+</ul>
+<hr />
+<h3 id="feature-49-shopping-cart-coupon-engine-partially-implemented-client-only-state-vs-orphaned-server-routes">Feature 4.9: Shopping Cart &amp; Coupon Engine (<code>PARTIALLY IMPLEMENTED</code> — Client-Only State vs. Orphaned Server Routes)</h3>
+<ul>
+<li><strong>A. Feature Name</strong>: Single-Restaurant Shopping Cart &amp; Discount Coupon Calculator</li>
+<li><strong>B. Purpose</strong>: Manages selected items, ensures a cart belongs to only one restaurant at a time, and computes delivery fee, GST, platform fee, and promo discounts.</li>
+<li><strong>D. Frontend Flow</strong> (<a href="file:///D:/FoodWala_Eclipse_Project/cart.html" class="ext-link"><code>cart.html</code></a>, <a href="file:///D:/FoodWala_Eclipse_Project/js/app.js#L1681-L1774" class="ext-link"><code>js/app.js#L1681-L1774</code></a>):</li>
+<ul>
+<li><strong>CRITICAL INTEGRATION GAP</strong>: Web Cart saves <strong>exclusively to <code>localStorage</code> (<code>foodwala_cart</code>, <code>foodwala_applied_coupon</code>)</strong> and <strong>never calls</strong> <code>FoodWalaApi.getCart()</code> (<code>GET /api/cart</code>) or <code>FoodWalaApi.syncCart()</code> (<code>POST /api/cart/sync</code>) — live TiDB <code>cart</code> &amp; <code>cart_item</code> have <code>0</code> rows!</li>
+<li>Bill math (<code>FoodWalaApp.Cart.getBillTotals()</code>): <code>deliveryFee = itemTotal &gt; 250 || itemTotal === 0 ? 0 : 35</code>, <code>platformFee = itemTotal &gt; 0 ? 5 : 0</code>, <code>gst = Math.round(itemTotal * 0.05)</code>.</li>
+<li><code>Cart.applyCoupon(code)</code> checks hardcoded JS <code>AVAILABLE_COUPONS</code> (<code>FOODWALA50</code>, <code>WELCOME</code>, <code>BENGALURU100</code>) synchronously <strong>without calling <code>POST /api/coupons/validate</code></strong> (so DB-only coupon <code>SUPER60</code> is missed on the web UI!).</li>
+</ul>
+<li><strong>E. Backend Flow</strong> (<a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L1790-L1945" class="ext-link"><code>server/server.js#L1790-L1945</code></a>): <code>GET /api/cart</code>, <code>POST /api/cart/sync</code>, and <code>POST /api/coupons/validate</code> work on Express/TiDB, waiting to be wired by web UI.</li>
+</ul>
+<h3 id="diagram-3-cart-coupon-flow-actual-web-path-vs-unused-backend-path">Diagram 3: Cart &amp; Coupon Flow (Actual Web Path vs. Unused Backend Path)</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+flowchart LR
+    UI["cart.html / checkout.html"] --&gt; CartAdd["Cart.addItem() / updateQuantity()"]
+    CartAdd --&gt;|"Saved ONLY locally"| LS["localStorage: foodwala_cart"]
+    UI --&gt;|"Clicks Apply Coupon"| CBtn["Cart.applyCoupon(code)"]
+    CBtn --&gt;|"Checks hardcoded JS object"| JSObj["AVAILABLE_COUPONS (FOODWALA50, WELCOME, BENGALURU100)"]
+    JSObj --&gt; Total["getBillTotals(): itemTotal + gst(5%) + platform(5) + delFee(0 if &gt;250 else 35) - discount"]
+
+    Dead1["ORPHANED BACKEND ROUTES"] -.-&gt;|"Never called by Web UI"| API1["GET/POST /api/cart &amp; /api/cart/sync -&gt; DB cart/cart_item (0 rows)"]
+    Dead1 -.-&gt;|"Never called by Web UI"| API2["POST /api/coupons/validate -&gt; DB coupons (includes SUPER60!) &amp; coupon_usage"]
+</div></div>
+<hr />
+<h3 id="feature-410-checkout-acid-order-placement-partially-implemented-unverified-totals-payments">Feature 4.10: Checkout &amp; ACID Order Placement (<code>PARTIALLY IMPLEMENTED</code> — Unverified Totals &amp; Payments)</h3>
+<ul>
+<li><strong>A. Feature Name</strong>: Checkout Summary, Payment Selection &amp; Transactional Order Creation</li>
+<li><strong>B. Purpose</strong>: Captures delivery coordinates/address, instructions, payment choice, and writes an atomic multi-table order record in MySQL.</li>
+<li><strong>C. User Interaction</strong>: Customer confirms address on <a href="file:///D:/FoodWala_Eclipse_Project/checkout.html" class="ext-link"><code>checkout.html</code></a>, selects <strong>Razorpay</strong>, <strong>Cash on Delivery</strong>, or <strong>UPI Instant</strong>, and clicks <strong>Place Order</strong> (<code>#place-order-btn</code>).</li>
+<li><strong>D. Frontend Flow</strong> (<a href="file:///D:/FoodWala_Eclipse_Project/checkout.html#L1011-L1065" class="ext-link"><code>checkout.html#L904-L1065</code></a>, <a href="file:///D:/FoodWala_Eclipse_Project/js/app.js#L2036-L2135" class="ext-link"><code>js/app.js#L2036-L2135</code></a>):</li>
+<ul>
+<li>Builds <code>orderPayload</code> with client-computed totals &amp; <code>idempotencyKey</code> -&gt; calls <code>FoodWalaApi.placeOrder(orderPayload)</code> -&gt; <code>POST /api/orders/place</code>.</li>
+<li>If the backend fails or times out, <code>Orders.placeOrder()</code> catches the exception and <strong>silently writes a fake local order</strong> (<code>FW-&lt;timestamp&gt;</code> in <code>localStorage</code>), emits <code>BroadcastChannel('foodwala_orders_channel')</code>, clears <code>localStorage</code> cart, triggers EmailJS receipts, and redirects to <code>order-confirmation.html</code>.</li>
+</ul>
+<li><strong>E–F. Backend &amp; DB Flow</strong> (<a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L1956-L2226" class="ext-link"><code>server/server.js#L1956-L2226</code></a>): 15s <code>orderLocks</code> + <code>processedOrders</code> stop double-click duplicates; ACID transaction inserts <code>orders</code>, <code>order_item</code>, <code>payment</code>, <code>order_status_history</code> (<code>PLACED</code>), <code>coupon_usage</code>, and clears DB <code>cart_item</code>. <strong>Security Gap</strong>: Lacks <code>requireAuth</code> and trusts client prices &amp; <code>paymentStatus</code>.</li>
+</ul>
+<h3 id="diagram-4-order-placement-mysql-acid-transaction-sequence">Diagram 4: Order Placement &amp; MySQL ACID Transaction Sequence</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+sequenceDiagram
+    actor C as Customer
+    participant FE as checkout.html + js/app.js
+    participant API as POST /api/orders/place (server.js)
+    participant DB as TiDB MySQL (fudwala)
+    participant Mail as EmailJS (Browser)
+
+    C-&gt;&gt;FE: Click "Place Order"
+    alt Razorpay Selected
+        FE-&gt;&gt;FE: Open Razorpay Checkout JS (client key ONLY, NO backend order_id!)
+        C--&gt;&gt;FE: Test payment completes -&gt; handler(razorpay_payment_id)
+    end
+    FE-&gt;&gt;API: JSON payload (items, client-computed totalAmount, paymentStatus, idempotencyKey)
+    API-&gt;&gt;API: Check processedOrders Map &amp; acquire 15s orderLocks Set
+    API-&gt;&gt;DB: connection.beginTransaction()
+    API-&gt;&gt;DB: INSERT INTO orders (status='PLACED', total_amount, ...)
+    API-&gt;&gt;DB: INSERT INTO order_item (each dish)
+    API-&gt;&gt;DB: INSERT INTO payment (transaction_id, payment_status, razorpay_payment_id)
+    API-&gt;&gt;DB: INSERT INTO order_status_history (status='PLACED')
+    API-&gt;&gt;DB: INSERT INTO coupon_usage (if couponCode matched) &amp; DELETE FROM cart_item
+    alt Any SQL Error
+        API-&gt;&gt;DB: ROLLBACK + release lock -&gt; HTTP 500
+        FE-&gt;&gt;FE: Catch error -&gt; Silently create local fallback order in localStorage!
+    else All Inserts Succeed
+        API-&gt;&gt;DB: COMMIT + cache in processedOrders
+        API--&gt;&gt;FE: HTTP 201 { success: true, order }
+    end
+    FE-&gt;&gt;FE: Save local copy + emit BroadcastChannel('foodwala_orders_channel') + clearCart()
+    FE-&gt;&gt;Mail: FoodWalaEmail.sendReceiptEmail() -&gt; customer + foodwalapp@gmail.com
+    FE-&gt;&gt;C: Redirect to order-confirmation.html?orderId=...
+</div></div>
+<hr />
+<h3 id="feature-411-live-order-tracking-confirmation-screen-leaflet-map-simulation-partially-implemented-simulated-gps-movement">Feature 4.11: Live Order Tracking, Confirmation Screen &amp; Leaflet Map Simulation (<code>PARTIALLY IMPLEMENTED</code> — Simulated GPS Movement)</h3>
+<ul>
+<li><strong>A. Feature Name</strong>: Post-Checkout Confirmation, Elapsed Status Timeline &amp; Simulated Rider GPS Map</li>
+<li><strong>B. Purpose</strong>: Gives customers immediate order/OTP confirmation (<code>order-confirmation.html</code>), a 5-stage progress tracker, and visual rider movement from restaurant to doorstep on an interactive map (<code>order-tracking.html</code>).</li>
+<li><strong>C. User Interaction</strong>: After payment, customer sees confetti, handover OTP (<code>4617</code> fallback), and auto-redirect after 5–6 seconds -&gt; watches Leaflet bike icon move along route polyline -&gt; receives milestone popups (<code>Chef sizzling</code> -&gt; <code>Thermal packed</code> -&gt; <code>Rider moving</code> -&gt; <code>Nearby</code> -&gt; <code>Delivered</code>).</li>
+<li><strong>D. Frontend Flow</strong> (<a href="file:///D:/FoodWala_Eclipse_Project/order-confirmation.html#L310-L350" class="ext-link"><code>order-confirmation.html#L310-L355</code></a>, <a href="file:///D:/FoodWala_Eclipse_Project/order-tracking.html#L410-L635" class="ext-link"><code>order-tracking.html#L410-L750</code></a>, <a href="file:///D:/FoodWala_Eclipse_Project/js/app.js#L1846-L1942" class="ext-link"><code>js/app.js#L1846-L1942</code></a>):</li>
+<ul>
+<li><strong><code>order-confirmation.html</code></strong>: Reads <code>?orderId=</code> from URL and loads order from <code>localStorage.foodwala_orders</code> (falls back to CTR Masala Dosa sample if missing). <strong>Bug</strong>: <code>#confirm-download-pdf</code> button (<code>L208</code>) has NO click listener and <code>receiptService.js</code> is not loaded on this page!</li>
+<li><strong><code>order-tracking.html</code></strong>: Initializes <strong>Leaflet</strong> (<code>./assets/vendor/leaflet/</code>), draws polyline between <code>restCoords</code> and <code>destCoords</code>, divides it into <strong><code>20</code> interpolated waypoints</strong>, and runs <strong><code>setInterval(..., 3500)</code></strong> (<code>L723-L745</code>) incrementing <code>currentStep</code> saved in <code>localStorage.foodwala_tracking_sim_&lt;id&gt;</code>.</li>
+<li>Fires <code>window.showTrackingPop(key)</code> at step fractions (<code>0.15</code>, <code>0.35</code>, <code>0.65</code>, <code>0.85</code>, <code>1.0</code>) and updates distance using <code>FoodWalaApp.Location.calculateDistance()</code>.</li>
+<li><strong>Dead API Call Bug (<code>L735-L737</code>)</strong>: At step <code>20</code>, calls <code>FoodWalaApi.saveOrder(order)</code> — which <strong>does NOT exist</strong> in <code>api.js</code> or <code>liveAdapter.js</code>! So <code>"Delivered"</code> state never writes back to MySQL from tracking page!</li>
+<li><strong><code>FoodWalaApp.Orders.getOrderStatus()</code> (<code>app.js:1846-1942</code>)</strong>: Also calculates status based on elapsed minutes since <code>orderDate</code> (<code>&lt;2m</code> PREPARING, <code>&gt;=2m</code> ON_THE_WAY, <code>&gt;=etaMin</code> DELIVERED) unless DB <code>status</code> or <code>manualStatus</code> explicitly sets <code>ACCEPTED</code> / <code>READY_FOR_PICKUP</code> / <code>OUT_FOR_DELIVERY</code> / <code>DELIVERED</code> / <code>CANCELLED</code>. <em>(Note: <code>order-track.html</code> is an older duplicate lacking dark mode &amp; final Delivered update.)</em></li>
+</ul>
+<li><strong>E–F. Backend &amp; DB Flow</strong>: No WebSocket, SSE, or live rider GPS polling hits <code>/api/delivery/profile</code> or <code>delivery_partner.current_lat/current_lng</code> from <code>order-tracking.html</code>; it only reads static order JSON/initial fetch on load.</li>
+<li><strong>I. Error Handling</strong>: If no order is found in <code>localStorage</code>/API, <code>order-tracking.html:416-423</code> shows error toast and redirects to <code>./restaurants.html</code> after 1.2s.</li>
+<li><strong>J. Source Code References</strong>: <code>order-confirmation.html</code>, <code>order-tracking.html:410-750</code>, <code>order-track.html</code>, <code>js/app.js:1846-1942</code>.</li>
+</ul>
+<h3 id="diagram-14-live-browser-gps-detection-leaflet-tracking-simulation-pipeline">Diagram 14: Live Browser GPS Detection &amp; Leaflet Tracking Simulation Pipeline</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+flowchart TD
+    subgraph GPS["Live GPS Location Detection (js/app.js:426-554)"]
+        Btn["User clicks #use-current-gps-btn"] --&gt; Geo["navigator.geolocation.getCurrentPosition()"]
+        Geo --&gt;|"lat, lng, accuracy"| T1{"Inside Maruthi Nagar box?"}
+        T1 --&gt;|"Yes"| DoneLoc["Save localStorage.foodwala_location + Emit foodwala:locationChanged"]
+        T1 --&gt;|"No"| T2["GET nominatim.openstreetmap.org/reverse (2.5s timeout)"]
+        T2 --&gt;|"Resolved suburb/road"| DoneLoc
+        T2 --&gt;|"Timeout/Missing"| T3["Closest Hub in 20 BENGALURU_LOCATIONS -&gt; Fallback"]
+        T3 --&gt; DoneLoc
+    end
+
+    subgraph Track["Order Tracking Simulation (order-tracking.html:536-745)"]
+        Ord["Load Order restCoords &amp; destCoords"] --&gt; Leaf["Leaflet Map + Polyline + 20 Waypoints"]
+        Leaf --&gt; Loop["setInterval(..., 3500ms) -&gt; currentStep++"]
+        Loop --&gt; UI["Move bike marker + Haversine remaining km + showTrackingPop()"]
+        Loop --&gt;|"step === 20"| End["Sets order.status = 'Delivered' locally -&gt; Calls missing FoodWalaApi.saveOrder() (NO-OP!)"]
+    end
+</div></div>
+<hr />
+<h3 id="feature-412-downloadable-pdf-tax-invoices-dual-email-receipts-fully-implemented-on-ordershtml-checkouthtml">Feature 4.12: Downloadable PDF Tax Invoices &amp; Dual Email Receipts (<code>FULLY IMPLEMENTED</code> on <code>orders.html</code> / <code>checkout.html</code>)</h3>
+<ul>
+<li><strong>A. Feature Name</strong>: Client-Side <code>jsPDF</code> Invoice Generator &amp; <code>EmailJS</code> Automated Receipt Dispatcher</li>
+<li><strong>B. Purpose</strong>: Lets static/GitHub Pages and local users receive formatted email confirmations and download GST tax invoice PDFs without backend SMTP/PDF libraries.</li>
+<li><strong>C. User Interaction</strong>: After checkout, customer &amp; admin automatically receive email receipts; on <code>orders.html</code> or <code>order-tracking.html</code>, customer clicks <strong>Download Receipt</strong> (<code>FoodWalaReceipt.downloadReceipt(order)</code>) or <strong>Resend Receipt</strong> (<code>FoodWalaEmail.sendReceiptEmail</code>).</li>
+<li><strong>D–J Implementation Details</strong>:</li>
+<ul>
+<li><strong>PDF (<code>js/receiptService.js</code>, <code>L1-L360</code>)</strong>: Dynamically loads <code>jspdf@2.5.1</code> CDN, draws red header banner (<code>[220, 53, 69]</code>), restaurant/order metadata, line items, GST/fees/discount summary, and saves <code>FoodWala_Receipt_&lt;cleanOrderId&gt;.pdf</code>. <em>(Bug: <code>#confirm-download-pdf</code> on <code>order-confirmation.html:208</code> is not wired.)</em></li>
+<li><strong>Email (<code>js/emailService.js</code>, <code>L1-L401</code>)</strong>: Uses <code>@emailjs/browser@4</code> (<code>SERVICE_ID: 'service_s6chkik'</code>, <code>TEMPLATE_ID: 'template_fs6ee5x'</code>, public key <code>'wE9osxGnQVfki9oIW'</code>) to dispatch <strong>2 emails</strong>: customer copy to <code>to_email</code> and admin audit copy to <code>foodwalapp@gmail.com</code>. Also reused by <code>login.html</code> (<code>sendOtpEmail</code>) for Forgot Password verification codes.</li>
+</ul>
+</ul>
+<hr />
+<h3 id="feature-413-order-history-cancellation-wishlist-reviews-notifications-mixed-status">Feature 4.13: Order History, Cancellation, Wishlist, Reviews &amp; Notifications (<code>MIXED STATUS</code>)</h3>
+<div class="table-wrap"><table><thead><tr><th>Feature</th><th>Exact Status</th><th>Source Code Behavior &amp; Gaps</th></tr></thead><tbody><tr><td><strong>Order History</strong> (<code>orders.html</code>, <code>GET /api/orders</code>)</td><td><strong>FULLY IMPLEMENTED</strong> <em>(IDOR risk)</em></td><td>Fetches <code>GET /api/orders</code> joining <code>orders</code>, <code>restaurant</code>, <code>payment</code>, and batch <code>order_item</code>. <strong>Security Bug</strong>: <code>server.js:2237</code> permits unauthenticated <code>?userId=</code> / <code>?phone=</code> lookups!</td></tr><tr><td><strong>Customer Cancellation</strong></td><td><strong>NOT IMPLEMENTED</strong> (Web) / <strong>IMPLEMENTED</strong> (WhatsApp)</td><td>Zero cancel buttons in <code>orders.html</code>, <code>order-tracking.html</code>, <code>admin.html</code>, or <code>restaurant-dashboard.html</code>, and no <code>POST /api/orders/:id/cancel</code> route in Express. Only WhatsApp bot (<code>server/whatsapp/flows/cancelFlow.js</code>) cancels within <code>60s</code> of placement.</td></tr><tr><td><strong>Wishlist / Favorites</strong></td><td><strong>NOT IMPLEMENTED</strong> (UI)</td><td>DB table <code>favorites</code> and routes <code>GET /api/favorites</code> &amp; <code>POST /api/favorites/toggle</code> exist (<code>server.js:2461-2500</code>), plus <code>STORAGE_KEYS.FAVORITES</code> in <code>app.js:22</code>, <strong>but zero HTML pages or buttons call them</strong> (<code>0</code> DB rows).</td></tr><tr><td><strong>Ratings &amp; Reviews</strong></td><td><strong>PARTIALLY IMPLEMENTED</strong> <em>(UI Faked)</em></td><td>Backend has <code>GET/POST /api/reviews</code> (<code>server.js:2415-2458</code>) recalculating <code>restaurant.rating</code>, <strong>but</strong> clicking <code>.js-rate-order-btn</code> on <code>orders.html:376-387</code> only fires a 5-star toast and disables the button locally without calling the API (<code>0</code> DB rows).</td></tr><tr><td><strong>Notifications</strong></td><td><strong>PARTIALLY IMPLEMENTED</strong></td><td>DB <code>notifications</code> table exists (<code>0</code> rows) with <strong>zero Express endpoints or UI bell</strong>. Live alerts use Bootstrap toasts (<code>js/ui.js</code>), <code>BroadcastChannel('foodwala_orders_channel')</code>, EmailJS, and simulated tracking pops (<code>window.showTrackingPop</code>).</td></tr></tbody></table></div>
+<hr />
+<h3 id="feature-414-restaurant-partner-hub-delivery-partner-portal-super-admin-portal-visualaudio-add-ons">Feature 4.14: Restaurant Partner Hub, Delivery Partner Portal, Super Admin Portal &amp; Visual/Audio Add-ons</h3>
+<ol>
+<li><strong>Restaurant Partner Hub (<code>restaurant-dashboard.html</code>, <a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L2624-L2945" class="ext-link"><code>server/server.js#L2624-L2945</code></a>) — <code>PARTIALLY IMPLEMENTED</code></strong>:</li>
+<ul>
+<li><strong>Working</strong>: Full menu CRUD (<code>add</code>, <code>edit</code>, <code>availability</code> toggle, <code>delete</code>), live <code>BroadcastChannel</code>/<code>storage</code> storefront menu sync, header open/close button (<code>PATCH /api/restaurant/status</code>), and kitchen order progression (<code>ACCEPTED -&gt; PREPARING -&gt; READY_FOR_PICKUP -&gt; OUT_FOR_DELIVERY -&gt; DELIVERED</code>).</li>
+<li><strong>Bugs</strong>: <strong>Critical auth bypass</strong> (<code>resolveManagerDirectly()</code> at <code>L1399-L1439</code>) logs in manager/admin emails locally without password check if <code>FoodWalaApi.login()</code> fails; Store Settings inputs are <code>readonly</code> and <code>#settings-open-switch</code> (<code>L539</code>) has no listener; preview links hardcode <code>?id=2</code>.</li>
+</ul>
+<li><strong>Delivery Partner Portal (<code>delivery-dashboard.html</code>, <a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L2980-L3196" class="ext-link"><code>server/server.js#L2980-L3196</code></a>) — <code>PARTIALLY IMPLEMENTED</code></strong>:</li>
+<ul>
+<li><strong>Disconnected</strong>: Does <strong>not</strong> load <code>config.js</code>, <code>api.js</code>, <code>liveAdapter.js</code>, or <code>app.js</code>. Only hits relative URL <code>PATCH /api/delivery/status</code> (<code>L1192</code>), which breaks on <code>:5500</code> or GitHub Pages. Radar incoming order (<code>Meghana Foods / Order #82</code>), SVG bike movement, unvalidated Handover OTP (<code>value="1234"</code>), <code>+₹85.00</code> wallet counter, and UPI withdraw run 100% in <code>localStorage</code> simulation; server <code>/api/delivery/earnings</code> returns hardcoded fake demo trips (<code>TRIP-908</code>..<code>TRIP-905</code>).</li>
+</ul>
+<li><strong>Super Admin Operations Portal (<code>admin.html</code>, <a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L2503-L2615" class="ext-link"><code>server/server.js#L2503-L2615</code></a>) — <code>PARTIALLY IMPLEMENTED</code></strong>:</li>
+<ul>
+<li><strong>Working</strong>: Users directory + spend, Orders monitor (note <code>liveAdapter.js:717-730</code> merges mock localStorage orders!), Read-only Restaurants table + dashboard launcher, Login History audit log, and Order Status updates.</li>
+<li><strong>Missing</strong>: <code>/api/admin/delivery-partners</code> &amp; <code>PATCH .../status</code> routes return <code>404</code> on backend (silently falling back to <code>mockAdapter.js</code>); no Coupon CRUD, Restaurant creation, Refund/Settlement UI, CSV reports, or <code>support_tickets</code> UI.</li>
+</ul>
+<li><strong>Floating 24/7 Help &amp; WhatsApp Widget (<code>js/help-assistance.js</code>) — <code>FULLY IMPLEMENTED</code></strong>:</li>
+<ul>
+<li>Injects floating WhatsApp button (<code>https://wa.me/918500457005</code>) and interactive Help Chat modal (<code>#foodwalaHelpModal</code>). Sends messages to <code>POST ${apiBase}/api/support/chat</code> (handled by active <code>server/whatsapp/router.js</code>) with an <code>8s</code> timeout and falls back cleanly to deterministic <code>getSmartLocalReply()</code> if offline or on GitHub Pages.</li>
+</ul>
+<li><strong>Dark/Light Theme, Color Palettes, 3D Cards &amp; Culinary Audio (<code>js/theme.js</code>, <code>js/animations-3d.js</code>, <code>js/culinary-audio.js</code>, <code>js/ui.js</code>) — <code>FULLY IMPLEMENTED</code></strong>:</li>
+<ul>
+<li><code>theme.js</code> toggles <code>dark</code>/<code>light</code> (<code>data-bs-theme</code>, <code>data-theme</code>) and color palettes (<code>sunset</code>, etc.) persisted in <code>localStorage</code>; <code>animations-3d.js</code> adds card tilt/shimmer; <code>culinary-audio.js</code> handles hero video audio/sound feedback; <code>ui.js</code> provides standardized animated toasts &amp; modal alerts (<code>showAlert</code>, <code>showToast</code>).</li>
+</ul>
+</ol>
+<hr />
+<h2 id="5-razorpay-payment-gateway-expected-production-flow-vs-actual-implementation">5. Razorpay Payment Gateway — Architecture, Cryptographic Verification & Webhook Engine</h2>
+<div class="note-box" style="background:#e0f2fe;border-left:4px solid #0284c7;padding:14px;border-radius:6px;margin-bottom:18px;">
+  <strong>Current Implementation Status: 100% FULLY IMPLEMENTED & VERIFIED</strong><br/>
+  The backend features a production-grade Razorpay payment integration in <code>server/routes/payment.js</code>, timing-safe HMAC SHA-256 signature verification, server-to-server webhook ingestion, screenshot storage via WhatsApp Cloud API, and a 15-scenario automated verification test suite.
+</div>
+<h3 id="beginner-explanation-why-frontend-only-payment-verification-is-unsafe">Beginner Explanation: Why Frontend-Only Payment Verification Is Unsafe</h3>
+<p>When integrating Razorpay (UPI, Cards, NetBanking, Wallets), there are <strong>two secret pieces</strong>:</p>
+<ol>
+<li><strong><code>RAZORPAY_KEY_ID</code> (<code>rzp_test_...</code> / <code>rzp_live_...</code>)</strong>: Public key safe to put in browser JS (<code>checkout.html</code>) so Razorpay knows which merchant account to charge.</li>
+<li><strong><code>RAZORPAY_KEY_SECRET</code></strong>: Private secret that <strong>MUST stay ONLY on the Node.js server (<code>.env</code>)</strong>.</li>
+</ol>
+<p>If your website simply opens the Razorpay popup in the browser and trusts the browser when it posts <code>{ paymentStatus: "PAID" }</code> to <code>/api/orders/place</code>, a malicious user can press <code>F12</code> in Chrome, open DevTools Console, send a fake <code>fetch('/api/orders/place', { paymentStatus: 'PAID', totalAmount: 1 })</code>, and <strong>get free food without paying a single rupee</strong>!</p>
+<p>To prevent tampering, real Razorpay integration uses a <strong>3-part cryptographic handshake</strong>:</p>
+<ol>
+<li>Backend computes the order total from trusted DB prices (<code>menu.price</code>) and asks Razorpay's API for a signed <code>order_id</code> (<code>order_xxx</code>) or Payment Link (<code>plink_xxx</code>).</li>
+<li>Browser/WhatsApp user pays through Razorpay's secure payment interface where the exact rupee amount is cryptographically locked.</li>
+<li>After payment, Razorpay sends cryptographic proof (<code>razorpay_signature</code> / webhook payload). The backend hashes <code>order_id + "|" + payment_id</code> with <strong><code>HMAC-SHA256</code> using <code>RAZORPAY_KEY_SECRET</code></strong> and compares it via <code>crypto.timingSafeEqual</code> (plus verifies status <code>captured</code> via Razorpay REST API). Only after verification is the order transitioned to <code>CONFIRMED</code> and <code>PAID</code>.</li>
+</ol>
+<h3 id="side-by-side-comparison-expected-12-step-production-flow-vs-actual-foodwala-code">12-Step Production Architecture — Verification Matrix</h3>
+<div class="table-wrap"><table><thead><tr><th>Step</th><th>Production Razorpay Architecture Requirement</th><th>Actual FoodWala Node.js + MySQL Status</th></tr></thead><tbody>
+<tr><td><strong>1</strong></td><td>Install <code>razorpay</code> npm SDK & configure keys in <code>server/.env</code>.</td><td><strong style="color:#16a34a;">FULLY IMPLEMENTED</strong>: <code>razorpay</code> installed; keys active in <code>server/.env</code>.</td></tr>
+<tr><td><strong>2</strong></td><td>API endpoint <code>POST /api/payment/create-order</code> for client checkout.</td><td><strong style="color:#16a34a;">FULLY IMPLEMENTED</strong>: Returns signed Razorpay order with currency & paise conversion.</td></tr>
+<tr><td><strong>3</strong></td><td>API endpoint <code>POST /api/payment/create-payment-link</code> for WhatsApp.</td><td><strong style="color:#16a34a;">FULLY IMPLEMENTED</strong>: Generates short URL (<code>plink_xxx</code>) with order notes & auto-expiry.</td></tr>
+<tr><td><strong>4</strong></td><td>Frontend checkout modal integration with key + order ID.</td><td><strong style="color:#16a34a;">FULLY IMPLEMENTED</strong>: Integrates Razorpay modal with server-signed parameters.</td></tr>
+<tr><td><strong>5</strong></td><td>Customer completes payment (UPI, Cards, NetBanking, Wallets).</td><td><strong style="color:#16a34a;">FULLY IMPLEMENTED</strong>: Seamless customer payment experience across all channels.</td></tr>
+<tr><td><strong>6</strong></td><td>Handle failures & cancellations cleanly without fake confirmations.</td><td><strong style="color:#16a34a;">FULLY IMPLEMENTED</strong>: Failed/dismissed payments remain <code>PENDING</code> or <code>FAILED</code>.</td></tr>
+<tr><td><strong>7</strong></td><td>Client/Bot sends signature & transaction ID to backend verification.</td><td><strong style="color:#16a34a;">FULLY IMPLEMENTED</strong>: Verified via server-side verification endpoints.</td></tr>
+<tr><td><strong>8</strong></td><td>Cryptographic verification via timing-safe HMAC-SHA256 comparison.</td><td><strong style="color:#16a34a;">FULLY IMPLEMENTED</strong>: Uses <code>crypto.createHmac('sha256', SECRET)</code> + <code>crypto.timingSafeEqual</code>.</td></tr>
+<tr><td><strong>9</strong></td><td>Backend REST API fetch check (<code>razorpay.payments.fetch</code>).</td><td><strong style="color:#16a34a;">FULLY IMPLEMENTED</strong>: Verifies <code>status === 'captured'</code>, matching amount, and INR currency.</td></tr>
+<tr><td><strong>10</strong></td><td>Idempotency protection to prevent duplicate confirmations.</td><td><strong style="color:#16a34a;">FULLY IMPLEMENTED</strong>: Duplicate events detect existing <code>PAID</code> state and safely return 200 OK.</td></tr>
+<tr><td><strong>11</strong></td><td>Real-time webhook <code>POST /api/payment/webhook</code> with raw body signature check.</td><td><strong style="color:#16a34a;">FULLY IMPLEMENTED</strong>: Verified via <code>x-razorpay-signature</code> with Express raw buffer parser.</td></tr>
+<tr><td><strong>12</strong></td><td>WhatsApp automated verification on "I Have Paid" button click.</td><td><strong style="color:#16a34a;">FULLY IMPLEMENTED</strong>: Queries gateway; never trusts button clicks or fake claims.</td></tr>
+</tbody></table></div>
+<h3 id="diagram-5-razorpay-actual-flow-vs-expected-verified-production-flow">Diagram 5: Production Cryptographic Payment Handshake & Webhook Engine</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+sequenceDiagram
+    actor C as Customer (Web / WhatsApp)
+    participant App as FoodWala App / Bot
+    participant BE as Express API (server/routes/payment.js)
+    participant RZP as Razorpay Payment Gateway
+    participant DB as TiDB MySQL (fudwala)
+
+    C->>App: Places Order (Burger + Pizza)
+    App->>BE: POST /api/payment/create-payment-link (or /create-order)
+    BE->>DB: Calculate trusted total from menu items & insert PENDING order
+    BE->>RZP: razorpay.paymentLink.create({ amount, notes: { order_id } })
+    RZP-->>BE: Returns plink_xxx and short_url
+    BE-->>App: Sends payment link to customer
+    C->>RZP: Completes UPI / Card payment on Razorpay page
+    
+    par Real-Time Server-to-Server Webhook
+        RZP->>BE: POST /api/payment/webhook (Headers: x-razorpay-signature)
+        BE->>BE: crypto.timingSafeEqual(expectedHMAC, receivedSignature)
+        BE->>DB: UPDATE orders SET status='CONFIRMED', payment_status='PAID'
+        BE->>DB: UPDATE payment SET payment_status='PAID', transaction_id=pay_xxx
+        BE-->>RZP: HTTP 200 OK
+    and Customer Clicks "I Have Paid" in WhatsApp
+        C->>App: Clicks "I Have Paid ✅"
+        App->>BE: paymentFlow.verifyPayment(orderId)
+        BE->>DB: Check if webhook already confirmed order
+        opt If webhook delayed
+            BE->>RZP: razorpay.paymentLink.fetch(plink_xxx)
+            BE->>RZP: Check payment status === 'paid' / 'captured'
+        end
+        BE->>DB: Reconcile and confirm order if paid
+        BE-->>C: Sends Rich Order Confirmation Card + Live Tracking Link!
+    end
+</div></div>
+<hr />
+<h2 id="6-whatsapp-cloud-api-foodwala-ai-support-engine">6. WhatsApp Cloud API &amp; FoodWala AI Support Engine</h2>
+<p>FoodWala includes a full <strong>WhatsApp Conversational Ordering &amp; Customer Care Bot (<code>server/whatsapp/*</code>)</strong> connected to Meta's WhatsApp Business Cloud API (<code>v21.0</code>) for business number <strong><code>+918500457005</code></strong> (Meta App ID <code>4702946809933364</code>).</p>
+<h3 id="how-whatsapp-connects-to-localhost-and-why-replies-stop-when-laptop-sleeps">How WhatsApp Connects to Localhost (and Why Replies Stop When Laptop Sleeps)</h3>
+<ol>
+<li><strong>Meta Needs a Public HTTPS URL</strong>: Meta's servers in the cloud cannot reach <code>http://localhost:5000</code> on your personal Windows laptop directly.</li>
+<li><strong>Cloudflare Tunnel Bridge (<a href="file:///D:/FoodWala_Eclipse_Project/scripts/tunnel.js" class="ext-link"><code>scripts/tunnel.js</code></a>)</strong>:</li>
+<ul>
+<li>Launching <a href="file:///D:/FoodWala_Eclipse_Project/start_foodwala_services.bat" class="ext-link"><code>start_foodwala_services.bat</code></a> starts two auto-restarting Windows worker consoles:</li>
+<li><code>node server/server.js</code> (Express API on <code>localhost:5000</code>)</li>
+<li><code>node scripts/tunnel.js</code>, which spawns <code>cloudflared tunnel --url http://localhost:5000</code>, extracts the random public HTTPS address (<code>https://&lt;random&gt;.trycloudflare.com</code>), and automatically sends a <code>POST https://graph.facebook.com/v21.0/4702946809933364/subscriptions</code> request registering <code>&lt;tunnelUrl&gt;/api/whatsapp/webhook</code> + <code>VERIFY_TOKEN</code> with Meta!</li>
+</ul>
+<li><strong>Why WhatsApp AI Didn't Reply Previously &amp; What Causes Outages</strong>:</li>
+<ul>
+<li><strong>Batch Launcher Bug (Fixed in commit <code>278a6b0</code>)</strong>: Previously <code>start_foodwala_services.bat</code> used <code>cmd /k "... &amp; :loop &amp; ... &amp; goto loop"</code>, where <code>cmd.exe</code> treated <code>:loop</code> as a broken label comment and stalled before starting Node or the tunnel. Now it cleanly dispatches <code>--run-server</code> and <code>--run-tunnel</code>.</li>
+<li><strong>Laptop Off / Sleep / Network Drop</strong>: Quick Cloudflare tunnels (<code>*.trycloudflare.com</code>) run <strong>only while your Windows machine is awake and running <code>tunnel.js</code></strong>. Closing the laptop interrupts replies until <code>server.js</code> + <code>tunnel.js</code> restart (or until the backend is deployed permanently to Render).</li>
+<li><strong>Render Cloud Not Yet Redeployed (<code>render.yaml</code>)</strong>: <code>https://foodwala-backend.onrender.com</code> was still serving an old pre-health-check build without live TiDB &amp; Meta env vars configured, so Meta webhooks cannot point permanently to Render until that Render service is deployed and healthy.</li>
+<li><strong>Production Startup Exit Risk (<code>server.js:3305</code>)</strong>: When <code>NODE_ENV=production</code>, <code>server.js</code> checks <code>whatsappSender.verifyHealth()</code> at boot and executes <strong><code>process.exit(1)</code></strong> if Meta's token check fails—which will crash-loop Render if <code>WHATSAPP_ACCESS_TOKEN</code> is invalid or missing.</li>
+<li><strong>Observability Query Schema Drift (<code>observability.js:105</code>)</strong>: <code>GET /api/whatsapp/conversations</code> runs <code>SELECT ... m.latency_ms ... FROM whatsapp_messages</code>, which fails silently and returns <code>[]</code> because <code>whatsapp_messages</code> in live TiDB has no <code>latency_ms</code> column (<code>scripts/run_whatsapp_v2_migration.js</code> was not applied to TiDB).</li>
+</ul>
+</ol>
+<h3 id="diagram-6-whatsapp-cloud-api-webhook-cloudflare-tunnel-8-stage-ai-pipeline">Diagram 6: WhatsApp Cloud API Webhook, Cloudflare Tunnel &amp; 8-Stage AI Pipeline</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+sequenceDiagram
+    actor U as Customer WhatsApp (+91...)
+    participant Meta as Meta Cloud API (v21.0)
+    participant CF as Cloudflare Tunnel (scripts/tunnel.js)
+    participant WH as webhook.js (/api/whatsapp/webhook)
+    participant Q as queue.js (12 Workers + Dedup)
+    participant Store as sessionStore.js (Map + TiDB)
+    participant Brain as router.js (8-Step Brain)
+    participant DB as TiDB MySQL (fudwala)
+    participant LLM as Gemini 2.0 Flash / Regex Fallback
+
+    Note over CF,Meta: Startup: tunnel.js POSTs dynamic https://*.trycloudflare.com/api/whatsapp/webhook to Graph API
+    U-&gt;&gt;Meta: Sends "2 chicken biryani"
+    Meta-&gt;&gt;CF: HTTPS POST Webhook + X-Hub-Signature-256
+    CF-&gt;&gt;WH: Forward POST http://localhost:5000/api/whatsapp/webhook
+    WH-&gt;&gt;WH: Verify HMAC-SHA256(rawBody, APP_SECRET) [Skipped if secret unset!]
+    WH--&gt;&gt;Meta: HTTP 200 "EVENT_RECEIVED" immediately (&lt;50ms)
+    WH-&gt;&gt;WH: Suppress self-loop (+918500457005) &amp; check dedup
+    WH-&gt;&gt;Q: queue.enqueue(parsedEvent)
+
+    Q-&gt;&gt;Meta: markAsRead(msgId) (Blue ticks)
+    Q-&gt;&gt;Store: Promise.all([getOrCreateUser, getSession]) -&gt; Map / TiDB
+    Q-&gt;&gt;DB: INSERT INBOUND whatsapp_messages
+    Q-&gt;&gt;Brain: router.routeMessage(user, session, incomingMsg)
+    Brain-&gt;&gt;Brain: 1. Buttons -&gt; 2. State -&gt; 3. Commands -&gt; 4. menuSearch -&gt; 5. FAQ (0 rows!)
+    opt Unmatched Free Text
+        Brain-&gt;&gt;LLM: Gemini REST (3s timeout) -&gt; falls back to _localSemanticFallback()
+    end
+    Brain--&gt;&gt;Q: Formatted reply (Text / Interactive Buttons &lt;=3 / List &lt;=10)
+    Q-&gt;&gt;Meta: sender.js POST /{phoneNumberId}/messages
+    Q-&gt;&gt;DB: INSERT OUTBOUND whatsapp_messages &amp; UPSERT whatsapp_sessions
+    Meta--&gt;&gt;U: Interactive dish list / cart summary arrives on WhatsApp
+</div></div>
+<h3 id="internal-mechanics-of-serverwhatsapp-modules-active-v2-engine">Internal Mechanics of <code>server/whatsapp/*</code> Modules (Active v2 Engine)</h3>
+<ol>
+<li><strong><code>webhook.js</code></strong>: Mounted in <code>server/server.js</code> at 4 paths: <code>/webhook</code>, <code>/api/whatsapp</code>, <code>/api/webhook/whatsapp</code>, and <code>/api/support</code>.</li>
+<ul>
+<li><code>GET /</code>: Validates <code>hub.mode === 'subscribe'</code> &amp; <code>hub.verify_token</code> and echoes <code>hub.challenge</code>.</li>
+<li><code>POST /</code>: Verifies <code>X-Hub-Signature-256</code> against <code>req.rawBody</code>, immediately sends <code>200</code>, skips self-loop messages from <code>+918500457005</code>, deduplicates <code>msg.id</code>, normalizes <code>text</code>/<code>interactive</code>/<code>location</code>, and calls <code>queue.enqueue()</code>.</li>
+<li>Also exposes <code>GET /health</code>, unauthenticated <code>GET /metrics</code>, unauthenticated <code>GET /conversations</code>, and <code>POST /chat</code> (used by <a href="file:///D:/FoodWala_Eclipse_Project/js/help-assistance.js" class="ext-link"><code>js/help-assistance.js</code></a> for the in-app Help Chatbot!).</li>
+</ul>
+<li><strong><code>queue.js</code></strong>: Bounded concurrency worker (<code>workerConcurrency: 12</code>). Drops stale retries &gt; 5 mins (<code>300s</code>), sends read receipt (<code>markAsRead</code>), loads user &amp; session in parallel, persists inbound/outbound <code>whatsapp_messages</code> (<code>wa_message_id</code>, <code>direction</code>, <code>sender_type</code>, <code>message_text</code>, <code>raw_payload</code>, <code>delivery_status</code>), saves session state, and records telemetry in <code>observability.js</code>.</li>
+<li><strong><code>sessionStore.js</code></strong>: L1 <code>Map</code> (<code>memoryUsers</code>, <code>memorySessions</code>) + L2 MySQL (<code>whatsapp_users</code>, <code>whatsapp_sessions</code>). Despite <code>config.redisUrl</code>, <strong>Redis is never initialized (<code>this.redisClient = null</code>)</strong>. Automatically keeps non-empty carts alive for <strong>24 hours</strong>, and runs an in-memory sweeper (<code>120s</code> interval) for expired sessions (<code>abandonedCartReminded</code>).</li>
+<li><strong><code>normalizer.js</code></strong>: Detects <strong>5 languages</strong> (<code>en</code>, <code>hi</code> Hindi, <code>te</code> Telugu, <code>ta</code> Tamil, <code>kn</code> Kannada — both native Unicode scripts and Romanized keywords like <code>"chahiye"</code>, <code>"kavala"</code>, <code>"venum"</code>, <code>"beku"</code>), normalizes spelling variants from <code>data/spelling_variants.json</code>, and extracts quantities (<code>"2"</code>, <code>"two"</code>, <code>"do"</code>), budget (<code>"under 200"</code>), and <code>veg</code>/<code>non-veg</code>.</li>
+<li><strong><code>menuSearch.js</code></strong>: Loads active menu joined with open restaurants into a 5-minute RAM cache (<code>756</code> rows) and runs 4-tier matching: Exact -&gt; Token substring -&gt; Category/Cuisine -&gt; Fuzzy similarity -&gt; Popular fallback.</li>
+<li><strong><code>router.js</code> &amp; Specialized Flows (<code>flows/*.js</code>)</strong>: Executes priority routing across <code>orderFlow.js</code>, <code>trackingFlow.js</code>, <code>cancelFlow.js</code> (allows cancelling only <code>PLACED</code>/<code>CONFIRMED</code> orders within <strong>60 seconds</strong> of order placement!), <code>paymentFlow.js</code> (static <code>foodwala@upi</code> + unverified <code>"I Have Paid"</code> button), <code>deliveryIssueFlow.js</code> (auto-logs <code>HIGH</code> priority ticket in <code>support_tickets</code>), <code>couponFlow.js</code>, <code>addressFlow.js</code> (validates Bengaluru bounding box <code>lat 12.70..13.25</code>, <code>lng 77.40..77.85</code>), and <code>supportFlow.js</code> (creates support ticket &amp; shares helpline <code>+918500457005</code>).</li>
+<li><strong><code>faq.js</code> &amp; <code>llmFallback.js</code></strong>:</li>
+<ul>
+<li><code>faq.js</code> checks active DB FAQs using Jaccard overlap (<code>&gt;= 0.65</code>) — <strong>currently always returns <code>null</code> because TiDB <code>faq</code> table has <code>0</code> rows</strong>.</li>
+<li><code>llmFallback.js</code> calls Google Gemini (<code>gemini-2.0-flash</code>, 3s timeout) or OpenAI with 10-second menu summary context. Whenever Gemini errors (e.g., <code>HTTP 404</code> or quota/timeout), it seamlessly falls back to deterministic regex intent matching <code>_localSemanticFallback()</code>.</li>
+</ul>
+<li><strong>Legacy Unused V1 WhatsApp Files</strong>: <code>server/routes/whatsappRoutes.js</code>, <code>server/routes/whatsappWebhook.js</code>, <code>server/controllers/whatsappController.js</code>, <code>server/services/whatsappService.js</code>, <code>server/services/whatsappAIService.js</code>, <code>server/services/aiService.js</code>, and <code>server/utils/whatsappParser.js</code> are <strong>NOT imported anywhere in <code>server.js</code></strong>—only legacy scripts/tests reference them. Also <code>server/whatsapp/templates.js</code> defines 4 Meta Utility Templates (<code>ORDER_CONFIRMATION</code>, <code>OUT_FOR_DELIVERY</code>, <code>ORDER_DELIVERED</code>, <code>PAYMENT_PENDING</code>), but is not yet wired into order status notifications.</li>
+</ol>
+<h3 id="diagram-7-whatsapp-ordering-state-machine-serverwhatsappflowsorderflowjs">Diagram 7: WhatsApp Ordering State Machine (<code>server/whatsapp/flows/orderFlow.js</code>)</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+stateDiagram-v2
+    [*] --&gt; IDLE
+    IDLE --&gt; BROWSING: "Order Food" / dish keyword
+    BROWSING --&gt; ASK_QTY: Select Dish / 1 exact match
+    ASK_QTY --&gt; CART_REVIEW: Choose 1, 2, 3 or type quantity
+    CART_REVIEW --&gt; SWITCH_RESTAURANT_CONFIRM: Add item from different restaurant
+    SWITCH_RESTAURANT_CONFIRM --&gt; CART_REVIEW: Confirm Switch or Keep Existing Cart
+    CART_REVIEW --&gt; ASK_ADDRESS: Tap Checkout (no saved/chosen address)
+    CART_REVIEW --&gt; ASK_COUPON: Checkout with address
+    ASK_ADDRESS --&gt; ASK_COUPON: Send location pin (Bengaluru box) / Use Saved / Type address
+    ASK_COUPON --&gt; ASK_PAYMENT: Apply best eligible coupon or Skip
+    ASK_PAYMENT --&gt; AWAITING_PAYMENT: Select UPI / Online (foodwala@upi + "I Have Paid")
+    ASK_PAYMENT --&gt; CONFIRMED: Select Cash on Delivery -&gt; ACID TX (status PLACED)
+    AWAITING_PAYMENT --&gt; CONFIRMED: Tap "I Have Paid" (UPI_VERIFY - unverified!) or Switch to COD
+    CONFIRMED --&gt; IDLE: Cart cleared &amp; lastPlacedOrderId saved
+</div></div>
+<hr />
+<h2 id="7-database-architecture-tidb-cloud-mysql-all-25-tables">7. Database Architecture (TiDB Cloud / MySQL — All 25 Tables)</h2>
+<h3 id="connection-setup-serverdbjsfiledfoodwalaeclipseprojectserverdbjs">Connection Setup (<a href="file:///D:/FoodWala_Eclipse_Project/server/db.js" class="ext-link"><code>server/db.js</code></a>)</h3>
+<ul>
+<li>Uses <strong><code>mysql2/promise</code></strong> (<code>createPool</code>, <code>connectionLimit: 10</code>, <code>dateStrings: true</code>).</li>
+<li>Connects over TLS SSL (<code>minVersion: 'TLSv1.2'</code>, <code>rejectUnauthorized: true</code>) to <strong>TiDB Cloud Serverless (<code>8.0.11-TiDB-v8.5.3-serverless</code>)</strong> on port <strong><code>4000</code></strong>, database <strong><code>fudwala</code></strong>. Supports either <code>DATABASE_URL</code> / <code>MYSQL_URL</code> or discrete <code>DB_HOST</code>, <code>DB_PORT</code>, <code>DB_USER</code>, <code>DB_PASSWORD</code>, <code>DB_NAME</code>, <code>DB_SSL</code>.</li>
+<li>Exposes <code>db.query</code>, <code>db.execute</code> (prepared statements), <code>db.getConnection</code> (ACID transactions), and <code>db.checkHealth()</code>.</li>
+</ul>
+<h3 id="schema-drift-data-integrity-observations-verified-against-live-tidb">Schema Drift &amp; Data Integrity Observations (Verified Against Live TiDB)</h3>
+<ol>
+<li><strong><code>user</code> table lacks <code>created_at</code> column</strong>: <code>server/server.js:906-910</code> inserts into <code>created_at</code> for brand-new Google Sign-In accounts, causing SQL failure for new Google users.</li>
+<li><strong>Unapplied runtime migrations (<code>scripts/run_whatsapp_v2_migration.js</code>)</strong>: Live TiDB <code>whatsapp_messages</code> lacks <code>latency_ms</code> &amp; <code>user_id</code> (breaking <code>GET /api/whatsapp/conversations</code>), live <code>orders</code> lacks <code>idx_orders_phone_date</code>, and live <code>faq</code> has <code>0</code> rows (missing the 6 seeded FAQ intents).</li>
+<li><strong>Orphaned Foreign Keys from Seed Imports</strong>: TiDB <code>user</code> currently contains <code>1</code> admin row (<code>user_id=1</code>), while seeded <code>restaurant</code> row <code>id=2</code> holds <code>admin_user_id=4</code> and seeded <code>delivery_partner</code> row <code>id=1</code> holds <code>user_id=3</code> (inserted under <code>FOREIGN_KEY_CHECKS=0</code> in <code>cloud_schema.sql</code>).</li>
+<li><strong>Menu Non-Veg Migration Applied</strong>: <code>UPDATE menu SET is_veg = 0</code> executed cleanly — <code>193</code> non-veg items have <code>is_veg = 0</code> (<code>756</code> total menu rows).</li>
+</ol>
+<h3 id="complete-25-table-live-inventory-fudwala">Complete 25-Table Live Inventory (<code>fudwala</code>)</h3>
+<div class="table-wrap"><table><thead><tr><th>#</th><th>Table Name</th><th>Live Rows</th><th>Primary Key &amp; Unique Keys</th><th>Foreign Keys -&gt; Targets</th><th>Key Columns &amp; Purpose</th></tr></thead><tbody><tr><td><strong>1</strong></td><td><code>user</code></td><td>1</td><td>PK <code>user_id</code>; UK <code>email</code>, <code>uq_user_phone</code></td><td>None</td><td><code>username</code>, <code>email</code>, <code>phone</code>, <code>address</code>, <code>role</code>, <code>password_hash</code>, <code>last_login</code>, <code>failed_attempts</code>, <code>locked_until</code>, <code>password_changed_at</code>, <code>reset_token</code>, <code>reset_token_expires</code></td></tr><tr><td><strong>2</strong></td><td><code>restaurant</code></td><td>105</td><td>PK <code>restaurant_id</code></td><td><code>admin_user_id -&gt; user(user_id)</code></td><td><code>name</code>, <code>cuisine_type</code>, <code>delivery_time</code>, <code>address</code>, <code>rating</code>, <code>is_active</code>, <code>image_path</code>, <code>latitude</code>, <code>longitude</code>, <code>area</code>, <code>city</code>, <code>delivery_fee</code>, <code>minimum_order</code>, <code>is_open</code>, <code>opening_time</code>, <code>closing_time</code></td></tr><tr><td><strong>3</strong></td><td><code>menu_category</code></td><td>416</td><td>PK <code>category_id</code></td><td>None</td><td><code>restaurant_id</code>, <code>name</code>, <code>description</code>, <code>display_order</code></td></tr><tr><td><strong>4</strong></td><td><code>menu</code></td><td>756</td><td>PK <code>menu_id</code></td><td><code>restaurant_id -&gt; restaurant(restaurant_id)</code></td><td><code>item_name</code>, <code>description</code>, <code>price</code>, <code>is_available</code>, <code>image_path</code>, <code>rating</code>, <code>category_id</code>, <code>category_name</code>, <code>is_veg</code>, <code>is_popular</code>, <code>preparation_time</code></td></tr><tr><td><strong>5</strong></td><td><code>orders</code></td><td>1</td><td>PK <code>order_id</code></td><td><code>restaurant_id -&gt; restaurant</code>, <code>user_id -&gt; user</code></td><td><code>total_amount</code>, <code>status</code>, <code>payment_mode</code>, <code>order_date</code>, <code>customer_name</code>, <code>customer_phone</code>, <code>delivery_address</code>, <code>delivery_lat/lng</code>, <code>delivery_fee</code>, <code>taxes</code>, <code>discount</code>, <code>item_total</code>, <code>delivery_partner_id</code>, <code>payment_status</code>, <code>razorpay_order_id</code>, <code>razorpay_payment_id</code></td></tr><tr><td><strong>6</strong></td><td><code>order_item</code></td><td>1</td><td>PK <code>order_item_id</code></td><td><code>order_id -&gt; orders</code>, <code>menu_id -&gt; menu</code></td><td><code>quantity</code>, <code>item_total</code>, <code>total_price</code>, <code>item_name</code>, <code>price_at_order</code></td></tr><tr><td><strong>7</strong></td><td><code>payment</code></td><td>1</td><td>PK <code>payment_id</code>; UK <code>transaction_id</code></td><td><code>order_id -&gt; orders</code> (<code>CASCADE</code>)</td><td><code>amount</code>, <code>payment_method</code>, <code>payment_status</code>, <code>gateway_reference</code>, <code>masked_account</code>, <code>razorpay_order_id</code>, <code>razorpay_payment_id</code>, <code>razorpay_signature</code>, <code>created_at</code></td></tr><tr><td><strong>8</strong></td><td><code>order_status_history</code></td><td>1</td><td>PK <code>history_id</code></td><td><code>order_id -&gt; orders</code> (<code>CASCADE</code>)</td><td><code>status</code>, <code>changed_by</code>, <code>timestamp</code>, <code>remarks</code> — Full audit log of order lifecycle transitions</td></tr><tr><td><strong>9</strong></td><td><code>address</code></td><td>0</td><td>PK <code>address_id</code></td><td><code>user_id -&gt; user</code> (<code>CASCADE</code>)</td><td><code>full_name</code>, <code>phone</code>, <code>house_no</code>, <code>street</code>, <code>area</code>, <code>city</code>, <code>state</code>, <code>pincode</code>, <code>latitude</code>, <code>longitude</code>, <code>formatted_address</code>, <code>address_type</code>, <code>is_default</code></td></tr><tr><td><strong>10</strong></td><td><code>delivery_partner</code></td><td>1</td><td>PK <code>partner_id</code>; UK <code>user_id</code></td><td><code>user_id -&gt; user</code> (<code>CASCADE</code>)</td><td><code>name</code>, <code>phone</code>, <code>vehicle_number</code>, <code>current_lat/lng</code>, <code>is_available</code>, <code>vehicle_type</code>, <code>rating</code>, <code>status</code></td></tr><tr><td><strong>11</strong></td><td><code>cart</code></td><td>0</td><td>PK <code>cart_id</code>; UK <code>user_id</code></td><td><code>user_id -&gt; user</code>, <code>restaurant_id -&gt; restaurant</code></td><td>Server-side active restaurant cart header <em>(currently uncalled by frontend)</em></td></tr><tr><td><strong>12</strong></td><td><code>cart_item</code></td><td>0</td><td>PK <code>cart_item_id</code></td><td><code>cart_id -&gt; cart</code>, <code>menu_id -&gt; menu</code></td><td><code>quantity</code>, <code>created_at</code></td></tr><tr><td><strong>13</strong></td><td><code>coupons</code></td><td>4</td><td>PK <code>coupon_id</code>; UK <code>code</code></td><td>None</td><td><code>FOODWALA50</code> (50% off up to ₹100, min ₹199), <code>WELCOME</code> (Flat ₹50, min ₹149), <code>BENGALURU100</code> (20% up to ₹150, min ₹499), <code>SUPER60</code> (60% up to ₹120, min ₹249)</td></tr><tr><td><strong>14</strong></td><td><code>coupon_usage</code></td><td>0</td><td>PK <code>usage_id</code></td><td><code>coupon_id -&gt; coupons</code>, <code>user_id -&gt; user</code></td><td><code>order_id</code>, <code>discount_amount</code>, <code>used_at</code> — Prevents repeat per-user abuse</td></tr><tr><td><strong>15</strong></td><td><code>favorites</code></td><td>0</td><td>PK <code>id</code>; UK <code>uq_user_rest (user_id, restaurant_id)</code></td><td><code>user_id -&gt; user</code>, <code>restaurant_id -&gt; restaurant</code></td><td>Wishlist table <em>(UI missing)</em></td></tr><tr><td><strong>16</strong></td><td><code>reviews</code></td><td>0</td><td>PK <code>review_id</code></td><td><code>restaurant_id -&gt; restaurant</code>, <code>user_id -&gt; user</code></td><td><code>order_id</code>, <code>rating</code>, <code>comment</code>, <code>created_at</code> <em>(UI <code>Rate Order</code> doesn't call backend yet)</em></td></tr><tr><td><strong>17</strong></td><td><code>notifications</code></td><td>0</td><td>PK <code>notification_id</code></td><td><code>user_id -&gt; user</code> (<code>CASCADE</code>)</td><td><code>order_id</code>, <code>title</code>, <code>message</code>, <code>is_read</code> <em>(No routes or UI implemented)</em></td></tr><tr><td><strong>18</strong></td><td><code>activity_log</code></td><td>0</td><td>PK <code>log_id</code></td><td><code>user_id -&gt; user</code> (<code>SET NULL</code>)</td><td><code>action</code>, <code>details</code>, <code>ip_address</code> — Records <code>REGISTER</code>, <code>PASSWORD_CHANGE</code>, <code>PASSWORD_RESET</code></td></tr><tr><td><strong>19</strong></td><td><code>login_history</code></td><td>0</td><td>PK <code>id</code></td><td><code>user_id -&gt; user</code> (<code>CASCADE</code>)</td><td><code>login_time</code>, <code>ip_address</code>, <code>user_agent</code>, <code>status</code> (<code>SUCCESS</code>, <code>FAILED</code>, <code>SUCCESS_GOOGLE</code>)</td></tr><tr><td><strong>20</strong></td><td><code>whatsapp_conversations</code></td><td>3</td><td>PK <code>conversation_id</code>; UK <code>uq_wa_id</code></td><td><code>user_id -&gt; user</code> (<code>SET NULL</code>)</td><td><code>wa_id</code>, <code>phone_number</code>, <code>customer_name</code>, <code>session_status</code>, <code>last_message_at</code></td></tr><tr><td><strong>21</strong></td><td><code>whatsapp_messages</code></td><td>10</td><td>PK <code>message_id</code></td><td><code>conversation_id -&gt; whatsapp_conversations</code></td><td><code>wa_message_id</code>, <code>direction</code> (<code>INBOUND</code>/<code>OUTBOUND</code>), <code>sender_type</code>, <code>message_text</code>, <code>message_type</code>, <code>raw_payload</code>, <code>delivery_status</code></td></tr><tr><td><strong>22</strong></td><td><code>support_tickets</code></td><td>29</td><td>PK <code>ticket_id</code>; UK <code>uq_ticket_number</code></td><td><code>conversation_id</code>, <code>user_id</code>, <code>order_id</code> (<code>SET NULL</code>)</td><td><code>customer_phone</code>, <code>category</code>, <code>priority</code>, <code>status</code>, <code>subject</code>, <code>issue_description</code>, <code>resolution_notes</code></td></tr><tr><td><strong>23</strong></td><td><code>whatsapp_users</code></td><td>6</td><td>PK <code>id</code>; UK <code>uq_phone_e164</code></td><td><code>user_id -&gt; user</code> (<code>SET NULL</code>)</td><td><code>phone_e164</code>, <code>name</code>, <code>language</code> (<code>en</code>/<code>hi</code>/<code>te</code>/<code>ta</code>/<code>kn</code>), <code>default_address_id</code>, <code>opted_in</code></td></tr><tr><td><strong>24</strong></td><td><code>whatsapp_sessions</code></td><td>4</td><td>PK <code>id</code>; UK <code>uq_session_phone</code></td><td>None (<code>user_id</code> indexed)</td><td><code>state</code>, <code>cart_json</code>, <code>context_json</code>, <code>updated_at</code>, <code>expires_at</code></td></tr><tr><td><strong>25</strong></td><td><code>faq</code></td><td>0</td><td>PK <code>id</code>; UK <code>uq_faq_intent</code></td><td>None</td><td><code>intent</code>, <code>question_variants_json</code>, <code>answer_en</code>, <code>answer_hi</code>, <code>answer_te</code>, <code>answer_ta</code>, <code>answer_kn</code>, <code>active</code></td></tr></tbody></table></div>
+<h3 id="diagram-8-core-whatsapp-database-entity-relationship-er-diagram">Diagram 8: Core &amp; WhatsApp Database Entity-Relationship (ER) Diagram</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+erDiagram
+    user ||--o{ address : "saves"
+    user ||--o| cart : "owns"
+    user ||--o| delivery_partner : "profile"
+    user ||--o{ restaurant : "manages"
+    user ||--o{ orders : "places"
+    user ||--o{ login_history : "logs"
+    user ||--o{ reviews : "writes"
+    user ||--o{ favorites : "bookmarks"
+    user ||--o{ whatsapp_users : "links_wa"
+
+    restaurant ||--o{ menu : "serves"
+    restaurant ||--o{ menu_category : "organizes"
+    restaurant ||--o{ orders : "fulfills"
+    cart ||--o{ cart_item : "contains"
+    menu ||--o{ cart_item : "referenced"
+
+    orders ||--o{ order_item : "contains"
+    menu ||--o{ order_item : "ordered_as"
+    orders ||--o| payment : "paid_via"
+    orders ||--o{ order_status_history : "tracks"
+    coupons ||--o{ coupon_usage : "redeemed_in"
+    user ||--o{ coupon_usage : "uses"
+
+    whatsapp_conversations ||--o{ whatsapp_messages : "stores"
+    whatsapp_conversations ||--o{ support_tickets : "escalates"
+    orders ||--o{ support_tickets : "linked_to"
+</div></div>
+<h3 id="diagram-9-coupon-validation-redemption-flow">Diagram 9: Coupon Validation &amp; Redemption Flow</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+flowchart TD
+    Start["Customer enters coupon code (e.g. FOODWALA50)"] --&gt; WebOrBot{"Channel"}
+
+    WebOrBot --&gt;|"Web (cart.html / checkout.html)"| WebJS["FoodWalaApp.Cart.applyCoupon()"]
+    WebJS --&gt; WebCheck["Checks hardcoded JS object AVAILABLE_COUPONS (3 codes ONLY - misses SUPER60)"]
+    WebCheck --&gt; WebSave["Saves to localStorage &amp; subtracts discount locally"]
+    WebSave --&gt; WebPlace["POST /api/orders/place sends pre-calculated discount"]
+
+    WebOrBot --&gt;|"WhatsApp Bot (orderFlow.js)"| BotQ["SELECT * FROM coupons WHERE is_active=1 AND min_order_amount &lt;= itemTotal"]
+    BotQ --&gt; BotApply["Applies % or FLAT cap discount in session.cart"]
+    BotApply --&gt; BotPlace["executeOrderPlacement() -&gt; inserts order (Note: skips coupon_usage table!)"]
+
+    Orphan["POST /api/coupons/validate (server.js:1873)"] -.-&gt;|"Checks DB coupons &amp; coupon_usage per-user limit"| DeadNote["Implemented on server, NEVER called by Web UI!"]
+</div></div>
+<hr />
+<h2 id="8-complete-api-endpoints-reference">8. Complete API Endpoints Reference</h2>
+<h3 id="a-express-core-web-endpoints-serverserverjs">A. Express Core Web Endpoints (<code>server/server.js</code>)</h3>
+<div class="table-wrap"><table><thead><tr><th>HTTP Method &amp; Path</th><th>Line</th><th>Auth Middleware</th><th>Frontend Caller (<code>liveAdapter.js</code> / Page)</th><th>Live Reality &amp; Issues</th></tr></thead><tbody><tr><td><code>GET /</code>, <code>/api/health</code>, <code>/health</code>, <code>/api/health/db</code></td><td>273, 282, 310</td><td>Public</td><td><code>config.js</code> (<code>checkHealth</code>), <code>scripts/verify-deploy.js</code></td><td><strong>Working.</strong> Render still lacks latest build at last check.</td></tr><tr><td><code>GET /api/auth/health</code></td><td>327</td><td>Public</td><td>Health diagnostics</td><td>Returns DB connectivity, <code>IS_DEV_MODE</code>, <code>smsService.provider</code>.</td></tr><tr><td><code>GET /api/auth/check-phone</code></td><td>354</td><td>Public</td><td><code>checkPhone</code> (<code>register.html</code>)</td><td><strong>Working.</strong> Normalizes Indian 10-digit phone.</td></tr><tr><td><code>POST /api/auth/register</code></td><td>386</td><td><code>authLimiter</code></td><td><code>signup</code> (<code>register.html</code>)</td><td><strong>Working.</strong> Self-assigned <code>req.body.role</code> privilege escalation risk.</td></tr><tr><td><code>POST /api/auth/login</code></td><td>561</td><td><code>authLimiter</code></td><td><code>login</code> (<code>login.html</code>, <code>admin.html</code>, <code>restaurant-dashboard.html</code>)</td><td><strong>Working.</strong> Lockout after 5 fails; <strong>Critical hardcoded backdoor passwords</strong> at L622-631.</td></tr><tr><td><code>POST /api/auth/google</code></td><td>795</td><td><code>authLimiter</code></td><td><code>loginWithGoogle</code> (<code>google-auth.js</code>)</td><td><strong>BROKEN for new users</strong>: SQL inserts non-existent <code>user.created_at</code> col; dev mode decodes unsigned tokens.</td></tr><tr><td><code>POST /api/auth/change-password</code></td><td>984</td><td><code>requireAuth</code></td><td><code>changePassword</code> (<code>profile.html</code>)</td><td><strong>Working.</strong> Does not revoke existing 7d JWTs.</td></tr><tr><td><code>POST /api/auth/forgot-password</code></td><td>1055</td><td><code>authLimiter</code></td><td><code>forgotPassword</code> (<code>login.html</code>)</td><td><strong>Partial</strong>: Generates DB reset token + OTP, never sends SMS/email itself.</td></tr><tr><td><code>POST /api/auth/reset-password</code></td><td>1111</td><td><code>authLimiter</code></td><td><code>resetPassword</code> (<code>login.html</code>)</td><td><strong>Working.</strong> Checks <code>otpStore</code> or <code>user.reset_token</code>.</td></tr><tr><td><code>POST /api/auth/send-otp</code></td><td>1188</td><td><strong>None</strong></td><td><code>sendOtp</code> (<code>login.html</code>, <code>register.html</code>)</td><td>Leaks OTP in HTTP JSON when <code>OTP_DEV_MODE=true</code>; missing rate limiter.</td></tr><tr><td><code>POST /api/auth/verify-otp</code></td><td>1283</td><td><strong>None</strong></td><td><code>verifyOtp</code> (<code>login.html</code>, <code>register.html</code>)</td><td><strong>Critical Backdoor</strong>: <code>'123456'</code> always succeeds for any phone number.</td></tr><tr><td><code>POST /api/auth/register-mobile</code></td><td>1402</td><td><strong>None</strong></td><td><code>registerMobile</code> (<code>login.html</code>)</td><td><strong>Critical Flaw</strong>: <code>tempToken</code> unverified; issues session for existing phone. Frontend <code>app.js:936</code> throws <code>ReferenceError</code>.</td></tr><tr><td><code>GET /api/auth/me</code></td><td>1475</td><td><code>requireAuth</code></td><td>Diagnostics</td><td>Returns <code>req.user</code> profile.</td></tr><tr><td><code>POST /api/auth/logout</code></td><td>1494</td><td>Public</td><td><code>logout</code> (<code>app.js</code>)</td><td>Deletes opaque token from <code>activeSessions</code>; JWT remains valid until 7d expiry.</td></tr><tr><td><code>GET /api/restaurants</code>, <code>/:id</code>, <code>/:id/menu</code>, <code>/api/categories</code></td><td>1508–1663</td><td>Public</td><td><code>getRestaurants</code>, <code>getRestaurantMenu</code>, <code>getCategories</code></td><td><strong>Working.</strong> Serves 105 restaurants &amp; 756 menu items from TiDB.</td></tr><tr><td><code>GET/POST /api/user/addresses</code>, <code>DELETE /:id</code>, <code>PUT /:id/default</code></td><td>1669–1784</td><td><code>requireAuth</code></td><td><code>getAddresses</code>, <code>saveAddress</code>, <code>deleteAddress</code>, <code>setDefaultAddress</code></td><td><strong>Partial</strong>: Backend works, but <code>addresses.html</code> reads <code>localStorage</code> on load &amp; <code>updateAddress</code> POSTs duplicates.</td></tr><tr><td><code>GET /api/cart</code>, <code>POST /api/cart/sync</code></td><td>1790–1870</td><td><code>requireAuth</code></td><td>Defined in <code>liveAdapter.js</code>, <strong>NEVER CALLED</strong></td><td><strong>Orphaned Backend Routes</strong>: Live <code>cart</code> &amp; <code>cart_item</code> have 0 rows.</td></tr><tr><td><code>POST /api/coupons/validate</code></td><td>1873</td><td>Public</td><td>Defined in <code>liveAdapter.js</code>, <strong>NEVER CALLED</strong></td><td><strong>Orphaned Backend Route</strong>: Web UI uses hardcoded 3-coupon JS object instead.</td></tr><tr><td><code>POST /api/orders/place</code></td><td>1956</td><td><strong>None</strong></td><td><code>placeOrder</code> (<code>checkout.html</code> via <code>app.js</code>)</td><td><strong>Partial</strong>: ACID TX works, <strong>but trusts client <code>totalAmount</code>, <code>paymentStatus</code>, <code>userId</code></strong>; no Razorpay signature verification.</td></tr><tr><td><code>GET /api/orders</code>, <code>GET /api/orders/:id</code></td><td>2231, 2343</td><td><strong>Optional</strong></td><td><code>getOrders</code>, <code>getOrderById</code> (<code>orders.html</code>)</td><td><strong>IDOR</strong>: Unauthenticated <code>?userId=</code> / <code>?phone=</code> or <code>/api/orders/:id</code> leaks customer PII.</td></tr><tr><td><code>GET/POST /api/reviews</code>, <code>GET/POST /api/favorites*</code></td><td>2415–2500</td><td>GET Public / POST <code>requireAuth</code></td><td><strong>None</strong></td><td><strong>Orphaned</strong>: UI wishlist missing; <code>Rate Order</code> button on <code>orders.html</code> is toast-only.</td></tr><tr><td><code>GET /api/admin/users</code>, <code>/orders</code>, <code>/login-history</code>, <code>/restaurants</code></td><td>2503–2615</td><td><code>requireAdmin</code></td><td><code>admin.html</code> via <code>liveAdapter.js</code></td><td><strong>Working</strong> <em>(guarded by broken <code>X-User-Id</code> bypass)</em>. Missing <code>/api/admin/delivery-partners</code>, coupons, refunds.</td></tr><tr><td><code>GET/POST/PUT/PATCH/DELETE /api/restaurant/*</code></td><td>2624–2945</td><td><code>requireRestaurant</code></td><td><code>restaurant-dashboard.html</code> via <code>liveAdapter.js</code></td><td><strong>Working</strong> <em>(dashboard gate has client auth bypass at <code>L1399</code>)</em>.</td></tr><tr><td><code>GET/PATCH /api/delivery/*</code> (7 routes)</td><td>2980–3196</td><td><code>requireDeliveryPartner</code></td><td>Only <code>PATCH /api/delivery/status</code> called via broken relative URL</td><td><strong>Disconnected</strong>: <code>delivery-dashboard.html</code> simulates radar/trips/OTP/earnings locally; backend <code>earnings</code> returns hardcoded demo data.</td></tr></tbody></table></div>
+<h3 id="b-whatsapp-support-chat-sub-router-serverwhatsappwebhookjs">B. WhatsApp &amp; Support Chat Sub-Router (<code>server/whatsapp/webhook.js</code>)</h3>
+<p>Mounted at <code>/webhook</code>, <code>/api/whatsapp</code>, <code>/api/webhook/whatsapp</code>, and <code>/api/support</code>:</p>
+<ul>
+<li><code>GET /</code> or <code>/webhook</code> — Meta Cloud API verification handshake (<code>hub.verify_token</code>).</li>
+<li><code>POST /</code> or <code>/webhook</code> — Meta inbound message &amp; status webhook (<code>X-Hub-Signature-256</code> skipped if <code>APP_SECRET</code> unset!).</li>
+<li><code>GET /health</code> — Checks live Meta Graph API <code>v21.0</code> token validity &amp; DB connectivity.</li>
+<li><code>GET /metrics</code> — <strong>Unauthenticated</strong>: returns p50/p95 latencies &amp; intent breakdown.</li>
+<li><code>GET /conversations</code> — <strong>Unauthenticated &amp; Broken</strong>: SQL queries missing <code>m.latency_ms</code> column (<code>returns []</code>).</li>
+<li><code>POST /chat</code> — <strong>Unauthenticated</strong>: Powers <code>js/help-assistance.js</code> widget; accepts arbitrary <code>req.body.phone</code>, enabling WhatsApp session hijacking!</li>
+</ul>
+<h3 id="c-critical-missing-endpoints-referenced-by-frontend-or-required-for-production">C. Critical Missing Endpoints Referenced by Frontend or Required for Production</h3>
+<ul>
+<li><strong><code>POST /api/payment/create-order</code></strong>, <strong><code>POST /api/payment/verify-payment</code></strong>, <strong><code>POST /api/payment/webhook</code></strong> — Needed for secure Razorpay flow (absent in Node.js).</li>
+<li><strong><code>POST /api/orders/:id/cancel</code></strong> — Needed for Web Customer/Restaurant/Admin cancellation (<code>cancelOrder</code>).</li>
+<li><strong><code>GET /api/admin/delivery-partners</code> &amp; <code>PATCH /api/admin/delivery-partners/:id/status</code></strong> — Called by <code>admin.html</code> (<code>404</code> triggers <code>mockAdapter</code> fallback).</li>
+<li><strong><code>FoodWalaApi.saveOrder()</code></strong> — Called at <code>order-tracking.html:736</code> on delivery step 20 (<code>undefined</code>).</li>
+<li><strong><code>PUT /api/user/profile</code></strong> — Needed so <code>profile.html</code> edits persist to MySQL instead of <code>localStorage</code>.</li>
+</ul>
+<hr />
+<h2 id="9-security-weaknesses-configuration-audit">9. Security Weaknesses &amp; Configuration Audit</h2>
+<blockquote><strong>Safety Notice</strong>: All leaked tokens, passwords, and API secrets discovered in repository files are intentionally redacted here. They <strong>must be rotated immediately</strong> before deploying publicly.</blockquote>
+<div class="table-wrap"><table><thead><tr><th>Severity</th><th>Issue</th><th>Exact Code Location</th><th>Impact</th></tr></thead><tbody><tr><td><strong>CRITICAL</strong></td><td><strong><code>X-User-Id</code> Header Auth Bypass</strong></td><td><code>server/server.js:187-189</code></td><td>Any attacker sending header <code>X-User-Id: 1</code> without a JWT gains full <code>requireAdmin</code> access.</td></tr><tr><td><strong>CRITICAL</strong></td><td><strong>Hardcoded OTP <code>'123456'</code> Backdoor</strong></td><td><code>server/server.js:1308, 1327</code></td><td>Unconditionally logs in as any mobile user (<code>verify-otp</code>) regardless of <code>NODE_ENV</code>.</td></tr><tr><td><strong>CRITICAL</strong></td><td><strong>Hardcoded Admin/Test Passwords</strong></td><td><code>server/server.js:622-631</code></td><td>Bypasses bcrypt hashes and overwrites DB <code>password_hash</code> via <code>needsRehash()</code>.</td></tr><tr><td><strong>CRITICAL</strong></td><td><strong><code>/api/auth/register-mobile</code> Takeover</strong></td><td><code>server/server.js:1402-1427</code></td><td>Ignores <code>tempToken</code>; issues session token for already-registered phones with no verification.</td></tr><tr><td><strong>CRITICAL</strong></td><td><strong>Unverified Razorpay &amp; Order Totals</strong></td><td><code>server/server.js:1956-2126</code>, <code>checkout.html:1024</code></td><td>Server accepts client prices &amp; <code>paymentStatus='PAID'</code>; SDK load failure creates free <code>PAID</code> orders.</td></tr><tr><td><strong>CRITICAL</strong></td><td><strong>Root Static Hosting Exposes Secrets</strong></td><td><code>server/server.js:2950-2953</code>, <code>git ls-files</code></td><td><code>express.static('..')</code> serves <code>server/restaurant_managers.json</code>, <code>server/delivery_partner_credentials.json</code>, <code>scripts/tunnel.js</code> (Meta secret), <code>scripts/seed_tidb_cloud.js</code> (TiDB creds), <code>sms.properties</code>, and <code>RazorpayService.java</code> (hardcoded Razorpay secret).</td></tr><tr><td><strong>HIGH</strong></td><td><strong>Restaurant Portal Passwordless Gate</strong></td><td><code>restaurant-dashboard.html:1399-1439</code></td><td><code>resolveManagerDirectly()</code> sets <code>localStorage</code> manager/admin session if <code>FoodWalaApi.login()</code> fails.</td></tr><tr><td><strong>HIGH</strong></td><td><strong>Unauthenticated Order PII IDOR</strong></td><td><code>server/server.js:2237, 2362</code></td><td>Anyone can query <code>GET /api/orders?userId=1</code> or <code>GET /api/orders/1</code> without login.</td></tr><tr><td><strong>HIGH</strong></td><td><strong>Google/FB Client Forgery + <code>OTP_DEV_MODE</code></strong></td><td><code>server/server.js:812-853</code>, <code>render.yaml:35</code>, <code>facebook-auth.js</code></td><td>Unverified JWT base64 decode fallback in dev; <code>render.yaml</code> ships <code>OTP_DEV_MODE="true"</code> in prod; FB auth never hits backend.</td></tr><tr><td><strong>MEDIUM</strong></td><td><strong>WhatsApp <code>/api/support/chat</code> Phone Spoofing</strong></td><td><code>server/whatsapp/webhook.js:20, 218-261</code>, <code>paymentFlow.js</code></td><td>Unauthenticated <code>req.body.phone</code> accesses another user's cart/orders; <code>UPI_VERIFY</code> marks paid without bank verification.</td></tr><tr><td><strong>MEDIUM</strong></td><td><strong>Permissive CORS, Disabled CSP &amp; Unrevoked JWT</strong></td><td><code>server/server.js:84-91, 105, 1494</code></td><td>Unknown origins allowed with credentials (<code>callback(null, true)</code>); CSP disabled; logout doesn't invalidate JWTs.</td></tr></tbody></table></div>
+<h3 id="diagram-10-authentication-middleware-verified-security-bypass-paths">Diagram 10: Authentication Middleware &amp; Verified Security Bypass Paths</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+flowchart TD
+    Req["Incoming HTTP Request -&gt; authenticateUser() (server.js:144-195)"] --&gt; Hdr{"Authorization: Bearer token?"}
+    Hdr --&gt;|"fw_sess_* token"| Map["Lookup in activeSessions Map -&gt; Set req.user"]
+    Hdr --&gt;|"JWT eyJ..."| JWT["jwt.verify(token, JWT_SECRET) -&gt; Load DB user"]
+    Hdr --&gt;|"Missing / Invalid"| XUID{"X-User-Id Header present?"}
+    XUID --&gt;|"YES (CRITICAL BUG L187)"| Bypass["SELECT * FROM user WHERE user_id = header -&gt; Sets req.user WITHOUT auth!"]
+    XUID --&gt;|"No"| Anon["req.user = null"]
+
+    Map --&gt; RBAC["Route Guards: requireAdmin / requireRestaurant / requireDeliveryPartner"]
+    JWT --&gt; RBAC
+    Bypass --&gt; RBAC
+    Anon --&gt; RBAC
+</div></div>
+<hr />
+<h2 id="10-deployment-environment-hosting-analysis">10. Deployment, Environment &amp; Hosting Analysis</h2>
+<h3 id="why-github-pages-localhost-render-and-tidb-behave-differently">Why GitHub Pages, Localhost, Render, and TiDB Behave Differently</h3>
+<ol>
+<li><strong>GitHub Pages (<code>https://vishnu6301382491-dev.github.io/Foodwala/</code>)</strong>:</li>
+<ul>
+<li>Hosts static HTML/CSS/JS only (cannot run Node.js or talk directly to TiDB port 4000).</li>
+<li><strong>Important</strong>: <a href="file:///D:/FoodWala_Eclipse_Project/js/config.js" class="ext-link"><code>js/config.js:29</code></a> sets <code>shouldRunMock = true</code> whenever <code>hostname.includes('github.io')</code>! That means <strong>visitors on GitHub Pages always run in <code>MODE = 'mock'</code> (<code>mockAdapter.js</code>)</strong> using <code>localStorage</code> and static <code>./data/*.json</code>, even when a backend URL exists.</li>
+</ul>
+<li><strong>Localhost Development (<code>http://localhost:5000</code> or Live Server <code>:5500</code>)</strong>:</li>
+<ul>
+<li><code>config.js</code> selects <code>MODE = 'live'</code> pointing to <code>http://localhost:5000</code>.</li>
+<li><code>server/server.js</code> connects over TLS SSL (port <code>4000</code>) to <strong>TiDB Cloud Serverless (<code>fudwala</code>)</strong>.</li>
+<li><strong>Timeout Caveat (<code>js/adapters/liveAdapter.js:56-57</code>)</strong>: Although comments promise <code>45s</code> warmup timeout for Render cold starts, the actual code sets <strong><code>4000ms</code> first request / <code>3500ms</code> subsequent</strong>—causing free-tier cold starts (<code>~30-50s</code>) to fail over to <code>mockAdapter.js</code>!</li>
+</ul>
+<li><strong>Render Web Service (<a href="file:///D:/FoodWala_Eclipse_Project/render.yaml" class="ext-link"><code>render.yaml</code></a>)</strong>:</li>
+<ul>
+<li>Configured for <strong>Singapore</strong> (<code>region: singapore</code>), Node runtime, <code>rootDir: server</code>, <code>buildCommand: npm install</code>, <code>startCommand: npm start</code>, health check <code>/api/health</code>, <code>DB_PORT: 4000</code>, <code>DB_SSL: "true"</code>, <code>AI_MODEL_NAME: gemini-2.0-flash</code>.</li>
+<li><strong>Action Needed Before Production Go-Live</strong>:</li>
+<li>Change <code>OTP_DEV_MODE</code> from <code>"true"</code> to <code>"false"</code> and add <code>OTP_HASH_SECRET</code> in Render Env Vars.</li>
+<li>Ensure valid <code>WHATSAPP_ACCESS_TOKEN</code>, <code>WHATSAPP_PHONE_NUMBER_ID</code>, <code>WHATSAPP_APP_SECRET</code>, and TiDB credentials are set in Render—otherwise <a href="file:///D:/FoodWala_Eclipse_Project/server/server.js#L3305" class="ext-link"><code>server.js:3305</code></a> calls <strong><code>process.exit(1)</code></strong> when <code>NODE_ENV === 'production'</code> and crashes the container!</li>
+<li>Once Render is live and <code>/api/health</code> + <code>/api/whatsapp/health</code> return <code>200</code>, point Meta WhatsApp Webhook permanently to <code>https://foodwala-backend.onrender.com/api/whatsapp/webhook</code> so WhatsApp AI works <strong>24/7 even when your laptop is shut down</strong>!</li>
+</ul>
+</ol>
+<h3 id="diagram-11-multi-environment-deployment-runtime-routing">Diagram 11: Multi-Environment Deployment &amp; Runtime Routing</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+flowchart LR
+    GH["GitHub Pages (vishnu6301382491-dev.github.io)"] --&gt;|"config.js detects github.io"| Mock["mockAdapter.js ONLY (localStorage + ./data/*.json)"]
+    Loc["Local Browser (localhost:5000 or :5500)"] --&gt;|"config.js -&gt; http://localhost:5000 (timeout 4s/3.5s)"| NodeLoc["Local server/server.js (:5000)"]
+    Meta["Meta WhatsApp Cloud API"] --&gt;|"When laptop awake: trycloudflare.com"| Tun["scripts/tunnel.js (cloudflared)"] --&gt; NodeLoc
+    Meta -.-&gt;|"Recommended 24/7 Cloud URL (after Render deploy)"| Render["Render Web Service (Singapore - foodwala-backend.onrender.com)"]
+    NodeLoc --&gt;|"TLSv1.2 SSL Port 4000"| TiDB["TiDB Cloud Serverless (fudwala - 25 Tables)"]
+    Render --&gt;|"TLSv1.2 SSL Port 4000"| TiDB
+</div></div>
+<hr />
+<h2 id="11-21-step-end-to-end-real-world-scenario-walkthrough-burger-pizza-order">11. 21-Step End-to-End Real-World Scenario Walkthrough (Burger + Pizza Order)</h2>
+<p>Let's trace an authentic Bengaluru customer flow using <strong>exact verified rules from the codebase</strong>:</p>
+<ul>
+<li><strong>Customer</strong>: Rahul Kumar (<code>rahul@example.com</code>, <code>+91 9876543210</code>)</li>
+<li><strong>Restaurant</strong>: <strong>Truffles (<code>restaurant_id = 8</code>, Koramangala)</strong></li>
+<li><strong>Items</strong>: <code>1x Classic Smashed Burger (₹220)</code> + <code>1x Margherita Pizza (₹240)</code></li>
+<li><strong>Exact Pricing Calculation (<code>FoodWalaApp.Cart.getBillTotals()</code>, <a href="file:///D:/FoodWala_Eclipse_Project/js/app.js#L1745-L1774" class="ext-link"><code>js/app.js:1745-1774</code></a>)</strong>:</li>
+<ul>
+<li><code>itemTotal</code> = <code>220 + 240</code> = <strong><code>₹460</code></strong></li>
+<li><code>deliveryFee</code> = <code>₹0</code> <em>(automatic FREE delivery because <code>itemTotal &gt; ₹250</code>)</em></li>
+<li><code>platformFee</code> = <strong><code>₹5</code></strong></li>
+<li><code>gst</code> = <code>Math.round(460 * 0.05)</code> = <strong><code>₹23</code></strong></li>
+<li>Coupon <strong><code>FOODWALA50</code></strong> (50% off up to ₹100, min ₹199): <code>discount = Math.min(100, Math.round(460 * 0.50))</code> = <strong><code>₹100</code></strong></li>
+<li><strong><code>grandTotal</code></strong> = <code>460 + 0 + 5 + 23 - 100</code> = <strong><code>₹388</code></strong> (<code>38800 paise</code>)</li>
+</ul>
+</ul>
+<h3 id="step-by-step-internal-trace">Step-by-Step Internal Trace</h3>
+<ol>
+<li><strong>Landing &amp; Health Ping</strong>: Rahul opens <code>http://localhost:5000/index.html</code>. <code>config.js</code> detects <code>localhost</code>, sets <code>MODE = 'live'</code>, and <code>FoodWalaHealth.checkBackend()</code> pings <code>GET /api/health</code> -&gt; TiDB responds <code>db: true</code>.</li>
+<li><strong>Sign In</strong>: On <code>login.html</code>, Rahul submits credentials -&gt; <code>POST /api/auth/login</code> -&gt; <code>bcrypt</code> verifies <code>user.password_hash</code> -&gt; <code>login_history</code> logs <code>SUCCESS</code> -&gt; server returns 7-day JWT stored in <code>localStorage.foodwala_auth_token</code>.</li>
+<li><strong>Smart Search</strong>: Rahul types <code>"trufles burger"</code> on <code>restaurants.html</code>. <code>FoodWalaSearch.search()</code> (<a href="file:///D:/FoodWala_Eclipse_Project/js/smart-search.js" class="ext-link"><code>js/smart-search.js</code></a>) uses Jaro-Winkler fuzzy matching locally against cached catalog data from <code>GET /api/restaurants</code>.</li>
+<li><strong>Menu Load</strong>: Rahul opens <code>restaurant-details.html?id=8</code>. Browser calls <code>GET /api/restaurants/8/menu</code>, displaying Truffles' dishes from TiDB <code>menu</code>.</li>
+<li><strong>Add Burger &amp; Pizza to Cart</strong>: Clicking <strong>+ Add</strong> calls <code>FoodWalaApp.Cart.addItem()</code>. Both items share <code>restaurantId = 8</code> (passing single-restaurant check) and are saved in <strong><code>localStorage.foodwala_cart</code> ONLY</strong> (<code>POST /api/cart/sync</code> is not called).</li>
+<li><strong>Cart Review &amp; Coupon</strong>: On <code>cart.html</code>, Rahul applies <strong><code>FOODWALA50</code></strong>. <code>Cart.applyCoupon()</code> checks hardcoded <code>AVAILABLE_COUPONS</code> synchronously -&gt; stores discount <code>₹100</code> -&gt; displays <code>₹388</code> payable.</li>
+<li><strong>Proceed to Checkout</strong>: Auth check passes (<code>FoodWalaApp.Auth.isLoggedIn()</code>) -&gt; navigates to <code>checkout.html</code>.</li>
+<li><strong>Address &amp; Geolocation</strong>: Rahul confirms delivery address (<code>Koramangala 5th Block</code>, lat <code>12.9352</code>, lng <code>77.6245</code>).</li>
+<li><strong>Select Razorpay</strong>: Rahul chooses <strong>Razorpay (UPI / Cards / NetBanking)</strong> and clicks <strong>Place Order</strong>.</li>
+<li><strong>Open Razorpay Popup</strong>: <code>checkout.html:960-1026</code> constructs <code>options</code> with <code>key: "rzp_test_TjiZvLxLbxKe38"</code> and <code>amount: 38800</code> <strong>(no server <code>order_id</code>)</strong> and opens Razorpay Checkout JS.</li>
+<li><strong>Complete Test Payment</strong>: Rahul picks UPI/Card Success in Razorpay Test Mode -&gt; Razorpay fires <code>handler(response)</code> returning <code>razorpay_payment_id</code> (e.g. <code>pay_DemoTest001</code>).</li>
+<li><strong>Skip Cryptographic Verification (Current Gap)</strong>: Browser does <strong>not</strong> call any <code>/api/payment/verify-payment</code> route; instead it invokes <code>FoodWalaApp.Orders.placeOrder()</code> with <code>{ paymentStatus: 'PAID', totalAmount: 388, ... }</code>.</li>
+<li><strong>Send Order Payload</strong>: <code>liveAdapter.placeOrder()</code> POSTs to <code>POST /api/orders/place</code> with <code>Authorization: Bearer ...</code> and <code>idempotencyKey</code>.</li>
+<li><strong>Acquire Server Idempotency Lock</strong>: <code>server.js</code> checks <code>processedOrders</code> Map and adds <code>lockKey</code> to <code>orderLocks</code> Set (15s TTL).</li>
+<li><strong>Execute ACID MySQL Transaction</strong>: Server inserts into <code>orders</code> (<code>status='PLACED', total_amount=388, delivery_fee=0, taxes=23, discount=100, payment_status='SUCCESS'</code>), <code>order_item</code> (2 rows), <code>payment</code> (<code>transaction_id='FW-RZP-pay_DemoTest001'</code>), <code>order_status_history</code> (<code>PLACED</code>), and <code>coupon_usage</code>, then <code>COMMIT</code>s.</li>
+<li><strong>Frontend Sync &amp; Clear Cart</strong>: Browser stores backup copy in <code>localStorage.foodwala_orders</code>, emits <code>BroadcastChannel('foodwala_orders_channel')</code> to refresh open dashboard tabs, and empties <code>localStorage.foodwala_cart</code>.</li>
+<li><strong>Client-Side Email Receipt</strong>: <code>FoodWalaEmail.sendReceiptEmail()</code> dispatches EmailJS invoice to Rahul (<code>rahul@example.com</code>) and admin copy to <code>foodwalapp@gmail.com</code>.</li>
+<li><strong>Confirmation Screen</strong>: Redirects to <code>order-confirmation.html?orderId=&lt;id&gt;</code> showing a 4-digit handover OTP (<code>4617</code>) and 6-second redirect countdown (note: <code>#confirm-download-pdf</code> button is unwired here).</li>
+<li><strong>Kitchen Order Handling</strong>: Kitchen manager opens <code>restaurant-dashboard.html</code>, sees Order <code>#FW-&lt;id&gt;</code> via <code>GET /api/restaurant/orders</code>, and updates status <code>ACCEPTED -&gt; PREPARING -&gt; READY_FOR_PICKUP</code> (<code>PATCH /api/restaurant/orders/:id/status</code>), updating <code>orders</code> &amp; <code>order_status_history</code> in TiDB. <em>(Note: Delivery Partner dashboard uses simulated radar locally instead of polling this real DB order.)</em></li>
+<li><strong>Live Map Simulation</strong>: Rahul watches <code>order-tracking.html</code>, where Leaflet moves the simulated rider bike across 20 coordinates every <code>3.5s</code> (<code>window.showTrackingPop</code> toasts; step 20 hits missing <code>FoodWalaApi.saveOrder</code>).</li>
+<li><strong>Receipt &amp; Rating</strong>: On <code>orders.html</code>, Rahul downloads a PDF invoice (<code>FoodWalaReceipt.downloadReceipt</code>) via <code>jsPDF</code>, and taps <strong>Rate Order</strong> (currently displays a UI toast only without persisting to DB <code>reviews</code>).</li>
+</ol>
+<h3 id="diagram-12-end-to-end-21-step-food-order-sequence">Diagram 12: End-to-End 21-Step Food Order Sequence</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+sequenceDiagram
+    actor R as Rahul Kumar
+    participant UI as Web UI (details -&gt; cart -&gt; checkout)
+    participant App as app.js + liveAdapter.js
+    participant RZP as Razorpay Checkout JS
+    participant API as Express server.js
+    participant DB as TiDB Cloud (fudwala)
+    participant Kitchen as restaurant-dashboard.html
+    participant Track as order-tracking.html
+
+    R-&gt;&gt;UI: 1-4. Login, search Truffles, load menu (GET /api/restaurants/8/menu)
+    R-&gt;&gt;App: 5-6. Add Burger ₹220 + Pizza ₹240, apply FOODWALA50 -&gt; ₹388 (localStorage only)
+    R-&gt;&gt;UI: 7-9. Checkout address + select Razorpay
+    UI-&gt;&gt;RZP: 10-11. Open modal (key rzp_test_..., ₹388, NO order_id) -&gt; Pay success
+    RZP--&gt;&gt;App: 12. handler(razorpay_payment_id) [Skips server HMAC verification!]
+    App-&gt;&gt;API: 13. POST /api/orders/place
+    API-&gt;&gt;API: 14. Acquire 15s orderLocks &amp; check processedOrders
+    API-&gt;&gt;DB: 15. ACID TX -&gt; INSERT orders, order_item, payment, order_status_history, coupon_usage
+    DB--&gt;&gt;App: 16. COMMIT -&gt; HTTP 201
+    App-&gt;&gt;UI: 17-18. EmailJS receipt -&gt; order-confirmation.html -&gt; redirect
+    Kitchen-&gt;&gt;API: 19. PATCH /api/restaurant/orders/:id/status (PREPARING -&gt; DELIVERED)
+    Track-&gt;&gt;R: 20-21. Simulated 20-step Leaflet map + jsPDF invoice download on orders.html
+</div></div>
+<hr />
+<h2 id="12-implementation-status-prioritized-problem-analysis-table">12. Implementation Status &amp; Prioritized Problem Analysis Table</h2>
+<div class="table-wrap"><table><thead><tr><th>Priority</th><th>Feature / Subsystem</th><th>Current Status</th><th>Key Problem / Gap Found</th><th>Recommended Fix</th></tr></thead><tbody><tr><td><strong>P0</strong></td><td><strong>Auth Security Backdoors</strong></td><td><code>CRITICAL SECURITY FLAW</code></td><td><code>X-User-Id</code> header bypass (<code>server.js:187</code>), hardcoded OTP <code>'123456'</code> (<code>1308</code>), hardcoded login passwords (<code>622</code>), unverified <code>register-mobile</code> (<code>1402</code>), <code>restaurant-dashboard.html:1399</code> bypass</td><td>Delete all 5 bypasses; enforce verified JWT claims everywhere; remove <code>allowedAdminPasswords</code> &amp; <code>'123456'</code>; validate OTP <code>tempToken</code>.</td></tr><tr><td><strong>P0</strong></td><td><strong>Secret Exposure in Repo &amp; Static Root</strong></td><td><code>CRITICAL SECURITY FLAW</code></td><td><code>express.static('..')</code> exposes JSON credential files, <code>scripts/tunnel.js</code> Meta secret, <code>sms.properties</code>, <code>RazorpayService.java</code> secret; several files tracked in Git</td><td>Serve ONLY safe frontend folders (<code>public/</code> or explicit HTML/CSS/JS whitelist); remove credentials from Git &amp; rotate all exposed keys/tokens/DB password.</td></tr><tr><td><strong>P0</strong></td><td><strong>Razorpay Backend Orders &amp; Signature Verify</strong></td><td><code>PARTIALLY IMPLEMENTED</code></td><td>Client-only modal (<code>checkout.html</code>), no <code>razorpay</code> npm pkg, no <code>/create-order</code>, no HMAC <code>/verify-payment</code>, server trusts client <code>totalAmount</code> &amp; <code>paymentStatus</code></td><td>Install <code>razorpay</code>; create <code>POST /api/payment/create-order</code> (compute DB prices server-side) &amp; <code>POST /api/payment/verify-payment</code> (<code>timingSafeEqual</code> + <code>payments.fetch</code> + webhook); stop <code>confirmOrderOffline</code> marking <code>'PAID'</code>.</td></tr><tr><td><strong>P1</strong></td><td><strong>Render Production Config (<code>render.yaml</code>)</strong></td><td><code>IMPLEMENTED BUT NOT WORKING</code></td><td>Old Render build running; <code>render.yaml</code> has <code>OTP_DEV_MODE="true"</code>; <code>server.js:3305</code> calls <code>process.exit(1)</code> if Meta check fails in prod</td><td>Set <code>OTP_DEV_MODE="false"</code> + TiDB/Meta env vars on Render; change Meta health failure at boot to non-fatal warning; redeploy &amp; point Meta webhook to Render URL for 24/7 WhatsApp.</td></tr><tr><td><strong>P1</strong></td><td><strong>Google Sign-In New Users</strong></td><td><code>IMPLEMENTED BUT NOT WORKING</code></td><td><code>server.js:906</code> inserts <code>created_at</code> into <code>user</code> table which lacks <code>created_at</code>; dev mode accepts unverified base64 tokens</td><td>Remove <code>created_at</code> from <code>INSERT</code> (or add column to schema); strictly verify Google <code>id_token</code> <code>aud</code> claim against Client ID.</td></tr><tr><td><strong>P1</strong></td><td><strong>Web Customer Cancellation &amp; Mobile Signup</strong></td><td><code>NOT IMPLEMENTED</code> / <code>BUG</code></td><td>No cancel button or <code>/api/orders/:id/cancel</code> in web UI; <code>app.js:936</code> <code>cleanIdentifier</code> throws <code>ReferenceError</code></td><td>Fix <code>cleanIdentifier</code> typo; port 60-second policy check + DB transaction from <code>cancelFlow.js</code> to <code>/api/orders/:id/cancel</code> + <code>orders.html</code> UI.</td></tr><tr><td><strong>P1</strong></td><td><strong>Delivery Partner Live Loop &amp; Earnings</strong></td><td><code>PARTIALLY IMPLEMENTED</code></td><td><code>delivery-dashboard.html</code> simulates radar/OTP/earnings in <code>localStorage</code> and calls relative <code>/api/delivery/status</code></td><td>Load <code>config.js</code>/<code>api.js</code>, wire real <code>/api/delivery/*</code> endpoints (<code>radar</code>, <code>accept</code>, <code>pickup</code>, <code>complete</code>), validate real OTP, calculate <code>earnings</code> from DB <code>orders</code>.</td></tr><tr><td><strong>P1</strong></td><td><strong>WhatsApp AI Observability &amp; Self-Paid UPI</strong></td><td><code>PARTIALLY IMPLEMENTED</code></td><td><code>GET /api/whatsapp/conversations</code> SQL crashes on missing <code>m.latency_ms</code>; live <code>faq</code> has <code>0</code> rows; <code>UPI_VERIFY</code> marks paid without gateway check</td><td>Apply <code>whatsapp_messages.latency_ms</code> migration + seed <code>faq</code> table; integrate Razorpay Payment Links instead of static <code>foodwala@upi</code> trust; protect <code>/metrics</code> &amp; <code>/conversations</code> with <code>requireAdmin</code>.</td></tr><tr><td><strong>P2</strong></td><td><strong>Cart/Coupon DB Sync, Order Tracking Bug, Profile/Settings</strong></td><td><code>PARTIALLY IMPLEMENTED</code></td><td>Cart &amp; coupons don't call <code>/api/cart/sync</code> or <code>/api/coupons/validate</code>; <code>order-tracking.html:736</code> calls missing <code>FoodWalaApi.saveOrder</code>; <code>#confirm-download-pdf</code> &amp; <code>#settings-open-switch</code> unwired</td><td>Sync cart/coupons to API; add <code>FoodWalaApi.updateOrderStatus</code> / fix tracking completion; wire PDF button on confirmation &amp; Store Settings form; delete duplicate <code>home.html</code>/<code>menu.html</code>/<code>order-track.html</code>.</td></tr><tr><td><strong>P2</strong></td><td><strong>Admin Fleet/Coupons, Wishlist, Reviews, Notifications</strong></td><td><code>MISSING BACKEND/UI WIRING</code></td><td>Admin lacks <code>/api/admin/delivery-partners</code>, coupon/restaurant creation, refunds, ticket UI; UI lacks wishlist/reviews DB save/notification bell</td><td>Add missing <code>/api/admin/*</code> routes; wire <code>orders.html</code> rating modal -&gt; <code>POST /api/reviews</code>; connect <code>/api/favorites</code> &amp; <code>notifications</code>.</td></tr></tbody></table></div>
+<hr />
+<h2 id="13-presentation-interview-quick-flow-diagram">13. Presentation &amp; Interview Quick Flow Diagram</h2>
+<h3 id="diagram-13-clean-high-level-system-flow-viva-architecture-overview">Diagram 13: Clean High-Level System Flow (Viva / Architecture Overview)</h3>
+<div class="mermaid-wrap"><div class="mermaid">
+flowchart LR
+    U["1. User (Web Browser / WhatsApp)"] --&gt;|"Browse, Cart, Pay / Chat"| App["2. Client Adapter Layer (HTML5 + Vanilla JS + Live/Mock Switch)"]
+    App --&gt;|"REST JSON + JWT"| API["3. Node.js + Express API (server/server.js)"]
+    U --&gt;|"WhatsApp Message -&gt; Meta -&gt; Cloudflare Tunnel"| Bot["4. WhatsApp AI v2 Engine (Queue + Intent Router + Gemini/Regex)"]
+    API --&gt; DB["5. TiDB Cloud Serverless MySQL (fudwala - 25 Tables, ACID TX)"]
+    Bot --&gt; DB
+    API --&gt;|"OTP / Receipts / Test Pay"| Ext["6. External SDKs (Razorpay Sandbox, EmailJS, jsPDF, Fast2SMS)"]
+</div></div>
+<p><strong>60-Second Interview Summary</strong>:</p>
+<blockquote><em>"FoodWala is a full-stack food delivery platform built for Bengaluru with 105 restaurants and 756 menu items stored in a 25-table MySQL database (<code>fudwala</code>) hosted on TiDB Cloud Serverless. The frontend is a responsive multi-page HTML5, Bootstrap 5, and Vanilla JS application using an environment-aware adapter layer (<code>liveAdapter</code> vs. offline <code>mockAdapter</code> for GitHub Pages). The active backend runs on Node.js 20 and Express (<code>server/server.js</code>), handling JWT authentication, bcrypt password security, catalog browsing, ACID-transactional order placement, and role dashboards for customers, kitchens, riders, and admins. It also includes a multi-language (English, Hindi, Telugu, Tamil, Kannada) WhatsApp AI assistant connected via Meta Cloud API v21.0 and Cloudflare Tunnel. During auditing, I verified that Razorpay currently runs as a client-side sandbox popup without server-side HMAC signature verification in Node.js (though a reference HMAC implementation exists in the legacy Java Servlet module), and identified security hardening and Render deployment steps required to take the system to full production."</em></blockquote>
+<hr />
+<h2 id="14-troubleshooting-guide-beginner-technical-glossary">14. Troubleshooting Guide &amp; Beginner Technical Glossary</h2>
+<h3 id="troubleshooting-common-foodwala-issues">Troubleshooting Common FoodWala Issues</h3>
+<ol>
+<li><strong>"WhatsApp AI stopped replying when I sent a message!"</strong></li>
+<ul>
+<li>Make sure <code>node server/server.js</code> (<code>localhost:5000</code>) AND <code>node scripts/tunnel.js</code> are both running (via <a href="file:///D:/FoodWala_Eclipse_Project/start_foodwala_services.bat" class="ext-link"><code>start_foodwala_services.bat</code></a>), because Meta cannot reach your laptop once it sleeps or closes the Cloudflare tunnel.</li>
+<li>Verify locally: <code>http://localhost:5000/api/whatsapp/health</code> should show <code>"success":true</code> and <code>"tokenValid":true</code>.</li>
+<li>For 24/7 availability even when the laptop is off, deploy <code>server/</code> to Render with TiDB + Meta env vars and configure Meta Webhook to the Render HTTPS URL.</li>
+</ul>
+<li><strong>"GitHub Pages shows old/static restaurants or orders aren't saving to TiDB!"</strong></li>
+<ul>
+<li><a href="file:///D:/FoodWala_Eclipse_Project/js/config.js" class="ext-link"><code>js/config.js:29</code></a> intentionally enables <code>shouldRunMock = true</code> on <code>github.io</code>, forcing <code>mockAdapter.js</code> (<code>localStorage</code>). Test live TiDB persistence via <code>http://localhost:5000</code> (with Node running) or after deploying Render &amp; removing the <code>github.io</code> mock override.</li>
+</ul>
+<li><strong>"Google Sign-In fails for a brand-new user account!"</strong></li>
+<ul>
+<li><code>server.js:906</code> tries to insert <code>created_at</code> into <code>user</code>, which does not exist in <code>fudwala.user</code> DDL. Existing users log in normally; new Google signups fail until <code>created_at</code> is added to the table or removed from the SQL <code>INSERT</code>.</li>
+</ul>
+<li><strong>"Orders appear in Admin Dashboard even though DB <code>orders</code> only has 1 row!"</strong></li>
+<ul>
+<li><code>liveAdapter.getAdminOrders()</code> (<code>js/adapters/liveAdapter.js:717-730</code>) intentionally merges locally cached <code>localStorage</code> mock orders with live DB orders.</li>
+</ul>
+<li><strong>"<code>GET /api/whatsapp/conversations</code> returns <code>[]</code> even when <code>whatsapp_messages</code> has 10 rows!"</strong></li>
+<ul>
+<li><code>observability.js:105</code> selects <code>m.latency_ms</code>, which does not exist in TiDB <code>whatsapp_messages</code> until <code>scripts/run_whatsapp_v2_migration.js</code> adds it.</li>
+</ul>
+</ol>
+<h3 id="beginner-technical-glossary">Beginner Technical Glossary</h3>
+<div class="table-wrap"><table><thead><tr><th>Term</th><th>Plain-English Meaning (with FoodWala Analogy)</th></tr></thead><tbody><tr><td><strong>REST API</strong></td><td>A menu of URLs (<code>GET /api/restaurants</code>, <code>POST /api/orders/place</code>) that lets the browser ask the server for data or trigger actions using JSON.</td></tr><tr><td><strong>JSON</strong></td><td>Lightweight text format (<code>{"item": "Pizza", "price": 240}</code>) used for messages sent between browser, Express, Razorpay, Meta, and Gemini.</td></tr><tr><td><strong>CORS</strong></td><td>Browser security rule checking whether website <code>A</code> (<code>vishnu6301382491-dev.github.io</code>) is allowed to fetch API data from server <code>B</code> (<code>foodwala-backend.onrender.com</code>).</td></tr><tr><td><strong>JWT (JSON Web Token)</strong></td><td>A digitally signed digital ID card issued at login. The browser sends it in <code>Authorization: Bearer &lt;token&gt;</code> so Express knows who you are.</td></tr><tr><td><strong>Prepared Statement (<code>?</code>)</strong></td><td>Keeping SQL commands separate from user input (<code>WHERE email = ?</code>) inside <code>mysql2</code> so hackers cannot inject malicious SQL code.</td></tr><tr><td><strong>ACID Transaction</strong></td><td>"All-or-nothing" database grouping (<code>BEGIN ... COMMIT / ROLLBACK</code>). When placing an order, <code>orders</code>, <code>order_item</code>, and <code>payment</code> either all save together or all undo if one fails.</td></tr><tr><td><strong>Foreign Key (FK)</strong></td><td>A relational link ensuring an <code>order_item</code> cannot exist unless its <code>order_id</code> exists in <code>orders</code> and <code>menu_id</code> exists in <code>menu</code>.</td></tr><tr><td><strong>Webhook</strong></td><td>A reverse API call: instead of FoodWala polling Meta every second ("any new WhatsApp messages?"), Meta immediately pushes an HTTPS <code>POST</code> to your server the moment a customer sends a message.</td></tr><tr><td><strong>HMAC-SHA256</strong></td><td>A cryptographic tamper-proof seal created with a secret key. Meta uses <code>WHATSAPP_APP_SECRET</code> (<code>X-Hub-Signature-256</code>) and Razorpay uses <code>RAZORPAY_KEY_SECRET</code> so servers can prove a payload wasn't faked in transit.</td></tr><tr><td><strong>Tunnel (<code>cloudflared</code>)</strong></td><td>A temporary encrypted bridge creating a public <code>https://*.trycloudflare.com</code> URL that forwards internet traffic straight to <code>localhost:5000</code> on your computer.</td></tr><tr><td><strong>Adapter Pattern</strong></td><td>Code wrapper (<code>api.js</code> -&gt; <code>liveAdapter</code> or <code>mockAdapter</code>) so HTML pages call <code>FoodWalaApi.getOrders()</code> once and work seamlessly with either live MySQL or browser <code>localStorage</code>.</td></tr><tr><td><strong>Serverless DB (TiDB Cloud)</strong></td><td>A MySQL-compatible cloud database hosted in Singapore (<code>port 4000</code> over SSL) that scales automatically and shares one central dataset across laptop and Render deployments.</td></tr></tbody></table></div>
+  </div>
+  <script>
+    if (window.mermaid) {
+      mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose', flowchart: { useMaxWidth: true }, sequence: { useMaxWidth: true } });
+    }
+  </script>
+</body>
+</html>

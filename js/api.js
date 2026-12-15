@@ -147,6 +147,17 @@
       return await getAdapter().loginWithGoogle(googleProfile);
     },
 
+    loginWithFacebook: async function (fbProfile) {
+      const adapter = getAdapter();
+      if (adapter && typeof adapter.loginWithFacebook === 'function') {
+        return await adapter.loginWithFacebook(fbProfile);
+      }
+      if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.loginWithFacebook === 'function') {
+        return await window.FoodWalaAdapters.mock.loginWithFacebook(fbProfile);
+      }
+      return { success: false, message: 'Facebook authentication adapter unavailable.' };
+    },
+
     changePassword: async function (currentPassword, newPassword, confirmPassword) {
       return await getAdapter().changePassword(currentPassword, newPassword, confirmPassword);
     },

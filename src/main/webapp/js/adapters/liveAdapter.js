@@ -29,40 +29,43 @@
 
   function getAuthHeader() {
     const token = localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN);
-    const rawUser = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
-    let userId = null;
-    try {
-      if (rawUser) {
-        const u = JSON.parse(rawUser);
-        userId = u.userId || u.user_id;
-      }
-    } catch (e) {}
-
     const headers = {
       'Content-Type': 'application/json',
       'Accept': 'application/json'
     };
     if (token) headers['Authorization'] = 'Bearer ' + token;
-    if (userId) headers['X-User-Id'] = String(userId);
     return headers;
+  }
+
+  function emitAuthPing(provider, user) {
+    try {
+      localStorage.setItem('foodwala_login_event_ping', String(Date.now()));
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('foodwala_auth_channel');
+        bc.postMessage({ type: 'login', provider: provider || 'live', email: user && user.email, ts: Date.now() });
+        bc.close();
+      }
+    } catch (e) {}
   }
 
   let isFirstLiveRequest = true;
 
-  async function liveFetch(endpoint, options = {}) {
+  async function liveFetch(endpoint, options = {}, customTimeoutMs = null) {
     const baseUrl = getBaseUrl();
     const url = endpoint.startsWith('http') ? endpoint : `${baseUrl}${endpoint}`;
 
-    // 45s timeout on first request (Render free-tier sleep); 10s on subsequent requests
-    const timeoutMs = isFirstLiveRequest ? 4000 : 3500;
+    // Generous cold-start timeout on first request (Render free tier), faster on subsequent requests
+    const timeoutMs = customTimeoutMs || (isFirstLiveRequest ? 15000 : 8000);
     isFirstLiveRequest = false;
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
+      const fetchOpts = { ...options };
+      delete fetchOpts.signal;
       const res = await fetch(url, {
-        ...options,
+        ...fetchOpts,
         signal: controller.signal
       });
       clearTimeout(timeoutId);
@@ -98,7 +101,26 @@
     }
   }
 
-  const unavailableEndpoints = new Set();
+  // Expiring unavailable-endpoint tracker (60s TTL instead of permanent page-lifetime lockout)
+  const ENDPOINT_RETRY_TTL_MS = 60000;
+  const unavailableEndpointMap = new Map();
+  const unavailableEndpoints = {
+    has(key) {
+      const ts = unavailableEndpointMap.get(key);
+      if (!ts) return false;
+      if (Date.now() - ts > ENDPOINT_RETRY_TTL_MS) {
+        unavailableEndpointMap.delete(key);
+        return false;
+      }
+      return true;
+    },
+    add(key) {
+      unavailableEndpointMap.set(key, Date.now());
+    },
+    delete(key) {
+      unavailableEndpointMap.delete(key);
+    }
+  };
 
   // =======================================================================
   // LIVE ADAPTER IMPLEMENTATION
@@ -324,6 +346,7 @@
         if (data.success && data.user && data.token) {
           localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, data.token);
           localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(data.user));
+          emitAuthPing('otp', data.user);
           window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: data.user }));
           return data;
         }
@@ -366,6 +389,7 @@
       if (resData.success && resData.user && resData.token) {
         localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, resData.token);
         localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(resData.user));
+        emitAuthPing('otp_register', resData.user);
         window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: resData.user }));
       }
       return resData;
@@ -394,6 +418,7 @@
           delete resData.user.passwordHash;
           delete resData.user.password_hash;
           localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(resData.user));
+          emitAuthPing('register', resData.user);
           window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: resData.user }));
           return resData;
         }
@@ -452,6 +477,7 @@
           delete data.user.passwordHash;
           delete data.user.password_hash;
           localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(data.user));
+          emitAuthPing('password', data.user);
           window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: data.user }));
           return data;
         }
@@ -533,29 +559,66 @@
     // 13b. Google Sign-In / Sign-Up
     loginWithGoogle: async function (googleProfile) {
       try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 2500);
         const res = await liveFetch('/api/auth/google', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-          body: JSON.stringify(googleProfile),
-          signal: controller.signal
-        });
-        clearTimeout(timeoutId);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.success && data.user) {
-            if (data.token) localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, data.token);
-            localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(data.user));
-            window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: data.user }));
-            return data;
-          }
+          body: JSON.stringify(googleProfile)
+        }, 12000);
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (e) {
+          data = { success: false, message: `Server returned HTTP ${res.status}` };
+        }
+        data.status = res.status;
+        if (res.ok && data.success && data.user) {
+          if (data.token) localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, data.token);
+          localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(data.user));
+          emitAuthPing('google', data.user);
+          window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: data.user }));
+          return data;
+        }
+        // Return explicit validation/auth rejections instead of faking a mock login
+        if (res.status === 400 || res.status === 401 || res.status === 423) {
+          return data;
         }
       } catch (e) {}
       if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock) {
         return await window.FoodWalaAdapters.mock.loginWithGoogle(googleProfile);
       }
       return { success: false, message: 'Google authentication service unavailable.' };
+    },
+
+    // 13c. Facebook Sign-In / Sign-Up
+    loginWithFacebook: async function (fbProfile) {
+      try {
+        const res = await liveFetch('/api/auth/facebook', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify(fbProfile)
+        }, 12000);
+        let data = null;
+        try {
+          data = await res.json();
+        } catch (e) {
+          data = { success: false, message: `Server returned HTTP ${res.status}` };
+        }
+        data.status = res.status;
+        if (res.ok && data.success && data.user) {
+          if (data.token) localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, data.token);
+          localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(data.user));
+          emitAuthPing('facebook', data.user);
+          window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: data.user }));
+          return data;
+        }
+        if (res.status === 400 || res.status === 401 || res.status === 423) {
+          return data;
+        }
+      } catch (e) {}
+      if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.loginWithFacebook === 'function') {
+        return await window.FoodWalaAdapters.mock.loginWithFacebook(fbProfile);
+      }
+      return { success: false, message: 'Facebook authentication service unavailable.' };
     },
 
     // 14. Logout
@@ -687,6 +750,9 @@
       try {
         const res = await liveFetch('/api/admin/users', { headers: getAuthHeader() });
         if (res.ok) return await res.json();
+        if (res.status === 401 || res.status === 403) {
+          return { success: false, status: res.status, authError: true, users: [], message: 'Admin session expired or unauthorized. Please sign in again.' };
+        }
         if (res.status === 404) {
           unavailableEndpoints.add('admin/users');
           if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock) {
@@ -694,12 +760,13 @@
           }
         }
         handleHttpErrors(res);
+        return { success: false, status: res.status, users: [], message: `Failed to fetch users (HTTP ${res.status})` };
       } catch (err) {
         unavailableEndpoints.add('admin/users');
         if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock) {
           return await window.FoodWalaAdapters.mock.getAdminUsers();
         }
-        return { success: false, users: [] };
+        return { success: false, users: [], message: err.message };
       }
     },
 
@@ -730,6 +797,9 @@
           }
           return liveData;
         }
+        if (res.status === 401 || res.status === 403) {
+          return { success: false, status: res.status, authError: true, orders: [], totalOrders: 0, totalRevenue: 0, message: 'Admin session expired or unauthorized.' };
+        }
         if (res.status === 404) {
           unavailableEndpoints.add('admin/orders');
           if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock) {
@@ -737,6 +807,7 @@
           }
         }
         handleHttpErrors(res);
+        return { success: false, status: res.status, orders: [], totalOrders: 0, totalRevenue: 0 };
       } catch (err) {
         unavailableEndpoints.add('admin/orders');
         if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock) {
@@ -760,6 +831,9 @@
           if (data && Array.isArray(data.restaurants)) return data;
           if (data && Array.isArray(data.data)) return { success: true, restaurants: data.data };
           return data;
+        }
+        if (res.status === 401 || res.status === 403) {
+          return { success: false, status: res.status, authError: true, restaurants: [] };
         }
         unavailableEndpoints.add('admin/restaurants');
         if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock) {
@@ -785,6 +859,9 @@
       try {
         const res = await liveFetch('/api/admin/delivery-partners', { headers: getAuthHeader() });
         if (res.ok) return await res.json();
+        if (res.status === 401 || res.status === 403) {
+          return { success: false, status: res.status, authError: true, partners: [] };
+        }
         unavailableEndpoints.add('admin/delivery-partners');
         if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock) {
           return await window.FoodWalaAdapters.mock.getAdminDeliveryPartners();
@@ -821,8 +898,11 @@
         }
       }
       try {
-        const res = await liveFetch('/api/admin/login-history', { headers: getAuthHeader() });
+        const res = await liveFetch('/api/admin/login-history?limit=200', { headers: getAuthHeader() });
         if (res.ok) return await res.json();
+        if (res.status === 401 || res.status === 403) {
+          return { success: false, status: res.status, authError: true, history: [], message: 'Admin session expired or unauthorized. Please sign in again.' };
+        }
         if (res.status === 404) {
           unavailableEndpoints.add('admin/login-history');
           if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock) {
@@ -830,12 +910,13 @@
           }
         }
         handleHttpErrors(res);
+        return { success: false, status: res.status, history: [], message: `Failed to fetch login history (HTTP ${res.status})` };
       } catch (err) {
         unavailableEndpoints.add('admin/login-history');
         if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock) {
           return await window.FoodWalaAdapters.mock.getAdminLoginHistory();
         }
-        return { success: false, history: [] };
+        return { success: false, history: [], message: err.message };
       }
     },
 

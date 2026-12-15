@@ -5,10 +5,15 @@
   "main": "server/server.js",
   "scripts": {
     "start": "node server/server.js",
+    "whatsapp:start": "node scripts/whatsapp_supervisor.js",
+    "whatsapp:start:hidden": "wscript scripts/run_services_hidden.vbs",
+    "whatsapp:stop": "node scripts/whatsapp_supervisor.js --stop",
+    "whatsapp:status": "node scripts/whatsapp_supervisor.js --status",
     "services:start": "start_foodwala_services.bat",
     "services:stop": "stop_foodwala_services.bat",
     "autostart:enable": "node scripts/setup_autostart.js",
     "autostart:disable": "node scripts/setup_autostart.js --disable",
+    "autostart:status": "node scripts/setup_autostart.js --status",
     "test": "node scripts/test_whatsapp_phase11_suite.js && node scripts/test_whatsapp_full_suite.js && node scripts/test_whatsapp_webhook.js",
     "build": "npm install --prefix server",
     "postinstall": "npm install --prefix server",
@@ -27,7 +32,8 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.2",
     "mysql2": "^3.24.6",
-    "pptxgenjs": "^4.0.1"
+    "pptxgenjs": "^4.0.1",
+    "razorpay": "^2.9.8"
   },
   "devDependencies": {
     "localtunnel": "^2.0.2",

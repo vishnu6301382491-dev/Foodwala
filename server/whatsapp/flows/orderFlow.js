@@ -9,6 +9,7 @@ const messages = require('../messages');
 const sender = require('../sender');
 const menuSearch = require('../menuSearch');
 const crypto = require('crypto');
+const paymentFlow = require('./paymentFlow');
 
 // Server-side Idempotency & Concurrency Management
 const orderLocks = new Set();
@@ -107,6 +108,10 @@ class OrderFlow {
       return await this.suggestRestaurantDishes(user, session);
     }
 
+    if (actionId === 'CONFIRM_ORDER_DETAILS' || actionId === 'EDIT_ORDER_DETAILS') {
+      return this.handleOrderSummary(user, session, actionId, text);
+    }
+
     if (actionId.startsWith('SELECT_ITEM:')) {
       const menuId = parseInt(actionId.split(':')[1], 10);
       return this.promptAskQty(user, session, menuId);
@@ -176,6 +181,9 @@ class OrderFlow {
       case 'ASK_PAYMENT':
         return this.handlePaymentChoice(user, session, actionId, text);
 
+      case 'ORDER_SUMMARY':
+        return this.handleOrderSummary(user, session, actionId, text);
+
       case 'SWITCH_RESTAURANT_CONFIRM':
         return this.handleSwitchRestaurant(user, session, actionId, text);
 
@@ -184,15 +192,16 @@ class OrderFlow {
     }
 
     // Immediate payment verification / switch triggers (any state if cart has items)
-    if (session.cart && session.cart.items && session.cart.items.length > 0) {
+    if ((session.cart && session.cart.items && session.cart.items.length > 0) || session.pendingOrderId || session.state === 'AWAITING_PAYMENT') {
+      const paymentFlow = require('./paymentFlow');
       if (actionId === 'UPI_VERIFY' || actionId === 'PAY_CONFIRM_UPI') {
-        return await this.executeOrderPlacement(user, session, 'UPI / Online Payment', 'SUCCESS');
+        return await paymentFlow.verifyPayment(user, session);
       }
       if (actionId === 'PAY_UPI') {
-        return this.promptUpiPayment(user, session);
+        return await paymentFlow.promptUpiPayment(user, session);
       }
       if (actionId === 'PAY_COD') {
-        return await this.executeOrderPlacement(user, session, 'Cash on Delivery', 'PENDING');
+        return await paymentFlow.switchToCod(user, session);
       }
     }
 
@@ -419,6 +428,91 @@ class OrderFlow {
   }
 
   /**
+   * Validates and parses delivery address text into structured components
+   * Strictly validates 6-digit Indian PIN code (/^[1-9][0-9]{5}$/ or embedded \b[1-9][0-9]{5}\b)
+   */
+  parseDeliveryAddress(text) {
+    if (!text || typeof text !== 'string' || text.trim().length < 5) {
+      return {
+        isValid: false,
+        errorReason: 'EMPTY',
+        message: 'Please provide a valid delivery address.'
+      };
+    }
+    const raw = text.trim();
+
+    // Check PIN code: strictly validate 6-digit Indian PIN code (/^[1-9][0-9]{5}$/ or embedded \b[1-9][0-9]{5}\b)
+    const pinMatch = raw.match(/\b([1-9][0-9]{5})\b/);
+    if (!pinMatch) {
+      return {
+        isValid: false,
+        errorReason: 'INVALID_PIN',
+        message: '⚠️ Please provide a valid 6-digit Indian PIN code (e.g., 560038) for delivery.'
+      };
+    }
+    const pincode = pinMatch[1];
+
+    // Landmark detection
+    let landmark = null;
+    const lmMatch = raw.match(/(?:near|opp(?:osite)?|behind|beside|adjacent\s*to)\s+([^,.\n]+)/i);
+    if (lmMatch) {
+      landmark = lmMatch[0].trim();
+    }
+
+    // Optional email detection
+    const emailMatch = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+    const email = emailMatch ? emailMatch[0] : null;
+
+    // Optional alternate phone detection
+    let alternatePhone = null;
+    const altMatches = raw.match(/(?:\+91|0)?([6-9][0-9]{9})\b/g);
+    if (altMatches && altMatches.length > 0) {
+      const candidate = altMatches[0].replace(/\D/g, '').slice(-10);
+      alternatePhone = candidate;
+    }
+
+    // Comma / newline split
+    const cleanText = raw.replace(pincode, '').trim();
+    const parts = cleanText.split(/[\n,]+/).map(p => p.trim()).filter(Boolean);
+    let houseNumber = 'Flat / House';
+    let street = 'Main Road';
+    let area = 'Bengaluru Central';
+
+    if (parts.length >= 3) {
+      houseNumber = parts[0];
+      street = parts[1];
+      area = parts[2].replace(/bengaluru|bangalore|karnataka/ig, '').trim() || parts[2];
+    } else if (parts.length === 2) {
+      houseNumber = parts[0];
+      area = parts[1].replace(/bengaluru|bangalore|karnataka/ig, '').trim() || 'Indiranagar';
+    } else if (parts.length === 1) {
+      houseNumber = parts[0].trim() || 'House No';
+    }
+
+    let city = 'Bengaluru';
+    let state = 'Karnataka';
+    if (/mysuru|mysore/i.test(raw)) city = 'Mysuru';
+    else if (/mumbai/i.test(raw)) { city = 'Mumbai'; state = 'Maharashtra'; }
+    else if (/hyderabad/i.test(raw)) { city = 'Hyderabad'; state = 'Telangana'; }
+    else if (/chennai/i.test(raw)) { city = 'Chennai'; state = 'Tamil Nadu'; }
+    else if (/delhi/i.test(raw)) { city = 'Delhi'; state = 'Delhi'; }
+
+    return {
+      isValid: true,
+      houseNumber,
+      street,
+      area,
+      landmark,
+      city,
+      state,
+      pincode,
+      email,
+      alternatePhone,
+      fullAddress: raw
+    };
+  }
+
+  /**
    * Prompts for delivery address: checks saved default or requests text/pin
    */
   async promptAddress(user, session) {
@@ -427,20 +521,33 @@ class OrderFlow {
 
     // Check if user has saved address in database
     let defaultAddr = null;
+    let savedAddrDetails = null;
     try {
       if (user.user_id) {
         const [addresses] = await db.query(
-          'SELECT formatted_address, house_no, street, area, city FROM address WHERE user_id = ? ORDER BY is_default DESC, address_id DESC LIMIT 1',
+          'SELECT house_no, street, area, landmark, city, state, pincode, formatted_address FROM address WHERE user_id = ? ORDER BY is_default DESC, address_id DESC LIMIT 1',
           [user.user_id]
         );
         if (addresses && addresses.length > 0) {
-          defaultAddr = addresses[0].formatted_address || `${addresses[0].house_no || ''} ${addresses[0].street || ''}, ${addresses[0].area || ''}, ${addresses[0].city || 'Bengaluru'}`.trim();
+          const row = addresses[0];
+          savedAddrDetails = {
+            houseNumber: row.house_no || 'Flat 101',
+            street: row.street || 'Main Road',
+            area: row.area || 'Indiranagar',
+            landmark: row.landmark || null,
+            city: row.city || 'Bengaluru',
+            state: row.state || 'Karnataka',
+            pincode: row.pincode || '560038',
+            fullAddress: row.formatted_address || `${row.house_no || ''} ${row.street || ''}, ${row.area || ''}, ${row.city || 'Bengaluru'} ${row.pincode || ''}`.trim()
+          };
+          defaultAddr = savedAddrDetails.fullAddress;
         }
       }
     } catch (e) {}
 
     if (defaultAddr) {
       session.savedAddress = defaultAddr;
+      session.savedAddressDetails = savedAddrDetails;
       return {
         replyType: 'buttons',
         bodyText: messages.getMsg(lang, 'askAddress', defaultAddr),
@@ -464,13 +571,23 @@ class OrderFlow {
 
     if (actionId === 'ADDR_USE_SAVED' && session.savedAddress) {
       session.cart.deliveryAddress = session.savedAddress;
+      session.cart.addressDetails = session.savedAddressDetails || {
+        houseNumber: 'House No',
+        street: 'Main Road',
+        area: 'Indiranagar',
+        landmark: null,
+        city: 'Bengaluru',
+        state: 'Karnataka',
+        pincode: '560038',
+        fullAddress: session.savedAddress
+      };
       return this.promptCoupon(user, session);
     }
 
     if (actionId === 'ADDR_CHANGE') {
       return {
         replyType: 'text',
-        bodyText: '📍 Please type your complete delivery address (House/Flat No, Landmark, Area in Bengaluru):'
+        bodyText: '📍 Please type your complete delivery address (House/Flat No, Area, and 6-digit PIN code):'
       };
     }
 
@@ -493,6 +610,16 @@ class OrderFlow {
       session.cart.deliveryAddress = address || name || `Bengaluru GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`;
       session.cart.deliveryLat = latitude;
       session.cart.deliveryLng = longitude;
+      session.cart.addressDetails = {
+        houseNumber: 'GPS Location',
+        street: name || 'Bengaluru Road',
+        area: 'Bengaluru Central',
+        landmark: null,
+        city: 'Bengaluru',
+        state: 'Karnataka',
+        pincode: '560001',
+        fullAddress: session.cart.deliveryAddress
+      };
       return this.promptCoupon(user, session);
     }
 
@@ -502,15 +629,29 @@ class OrderFlow {
       return null;
     }
 
-    if (text.length >= 5) {
-      session.cart.deliveryAddress = text;
-      return this.promptCoupon(user, session);
+    // Validate 6-digit Indian PIN code and structure
+    const parsed = this.parseDeliveryAddress(text);
+    if (!parsed.isValid) {
+      return {
+        replyType: 'text',
+        bodyText: parsed.message
+      };
     }
 
-    return {
-      replyType: 'text',
-      bodyText: 'Please provide a valid delivery address or share your location pin on WhatsApp.'
-    };
+    session.cart.deliveryAddress = parsed.fullAddress;
+    session.cart.addressDetails = parsed;
+
+    // Save to address table asynchronously for future reuse
+    if (user.user_id) {
+      db.query(
+        `INSERT INTO address (user_id, house_no, street, area, landmark, city, state, pincode, formatted_address, is_default)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+         ON DUPLICATE KEY UPDATE formatted_address = VALUES(formatted_address), pincode = VALUES(pincode)`,
+        [user.user_id, parsed.houseNumber, parsed.street, parsed.area, parsed.landmark, parsed.city, parsed.state, parsed.pincode, parsed.fullAddress]
+      ).catch(() => {});
+    }
+
+    return this.promptCoupon(user, session);
   }
 
   /**
@@ -634,11 +775,11 @@ class OrderFlow {
     const isOnline = actionId === 'PAY_UPI' || /\b(?:upi|online|gpay|phonepe|paytm|card|net\s*banking|razorpay|pay\s*on\s*upi|pay\s*with\s*upi|pay\s*via\s*upi|pay\s*upi)\b/i.test(lower);
 
     if (isOnline) {
-      return this.promptUpiPayment(user, session);
+      return await this.showOrderSummary(user, session, 'UPI / Online Payment');
     }
 
     if (isCod) {
-      return await this.executeOrderPlacement(user, session, 'Cash on Delivery', 'PENDING');
+      return await this.showOrderSummary(user, session, 'Cash on Delivery');
     }
 
     // If user clicked or typed checkout/pay, re-show payment options
@@ -648,6 +789,270 @@ class OrderFlow {
 
     // For free-text queries, return null so outer router can answer FAQ, policy, or assistance, and re-attach payment options
     return null;
+  }
+
+  /**
+   * Generates Complete Professional Order Summary before finalization
+   */
+  async showOrderSummary(user, session, paymentMethod = 'UPI / Online Payment') {
+    const cart = session.cart;
+    if (!cart || !cart.items || cart.items.length === 0) {
+      return this.showCart(user, session);
+    }
+
+    const phone10 = user.phone_e164.length >= 10 ? user.phone_e164.slice(-10) : user.phone_e164;
+    const custName = cart.customerName || user.name || 'Valued Customer';
+
+    // Ensure addressDetails
+    let addr = cart.addressDetails;
+    if (!addr || !addr.pincode) {
+      if (cart.deliveryAddress) {
+        const parsed = this.parseDeliveryAddress(cart.deliveryAddress);
+        if (parsed.isValid) {
+          addr = parsed;
+          cart.addressDetails = parsed;
+        }
+      }
+    }
+
+    if (!addr || !addr.pincode) {
+      return this.promptAddress(user, session);
+    }
+
+    session.selectedPaymentMethod = paymentMethod;
+
+    // Pre-create or retrieve pending order
+    let orderId = session.pendingOrderId;
+    const conn = await db.getConnection();
+    try {
+      await conn.beginTransaction();
+      const effectiveUserId = user.user_id || 1;
+
+      if (!orderId) {
+        const [orderRes] = await conn.execute(
+          `INSERT INTO orders (
+            restaurant_id, user_id, total_amount, status, payment_mode,
+            customer_name, customer_phone, customer_email, customer_alternate_phone,
+            house_number, street, area, landmark, city, state, pincode,
+            delivery_instructions, delivery_address, delivery_fee, taxes, discount,
+            item_total, payment_status, estimated_delivery_time
+          ) VALUES (?, ?, ?, 'PAYMENT_PENDING', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', '30-35 mins')`,
+          [
+            cart.restaurantId || 1,
+            effectiveUserId,
+            cart.total,
+            paymentMethod,
+            custName,
+            phone10,
+            addr.email || null,
+            addr.alternatePhone || null,
+            addr.houseNumber || 'Flat/House',
+            addr.street || 'Main Road',
+            addr.area || 'Indiranagar',
+            addr.landmark || null,
+            addr.city || 'Bengaluru',
+            addr.state || 'Karnataka',
+            addr.pincode || '560038',
+            addr.instructions || null,
+            cart.deliveryAddress || addr.fullAddress || 'Bengaluru',
+            cart.deliveryFee || 30,
+            cart.taxes || 0,
+            cart.discount || 0,
+            cart.itemTotal || cart.total
+          ]
+        );
+        orderId = orderRes.insertId;
+        session.pendingOrderId = orderId;
+
+        // Insert Order Items
+        for (const it of cart.items) {
+          const itemTotal = (it.price || 0) * (it.qty || 1);
+          await conn.execute(
+            `INSERT INTO order_item (order_id, menu_id, quantity, item_total, total_price, item_name, price_at_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [orderId, it.menuId || 1, it.qty || 1, itemTotal, itemTotal, it.name || 'Food Item', it.price || 0]
+          );
+        }
+
+        // Insert initial payment record
+        const txnId = `FW-WA-PENDING-${orderId}-${Date.now()}`;
+        await conn.execute(
+          `INSERT INTO payment (
+            order_id, transaction_id, amount, currency, payment_method, payment_status,
+            gateway_reference, masked_account
+          ) VALUES (?, ?, ?, 'INR', ?, 'PENDING', 'Order Summary Review', ?)`,
+          [orderId, txnId, cart.total, paymentMethod, paymentMethod === 'Cash on Delivery' ? 'Cash' : 'UPI']
+        );
+      } else {
+        // Update existing order
+        await conn.execute(
+          `UPDATE orders SET
+            total_amount = ?, payment_mode = ?, customer_name = ?,
+            house_number = ?, street = ?, area = ?, landmark = ?, city = ?, state = ?, pincode = ?,
+            delivery_address = ?, item_total = ?, delivery_fee = ?, taxes = ?, discount = ?
+           WHERE order_id = ?`,
+          [
+            cart.total, paymentMethod, custName,
+            addr.houseNumber || 'Flat/House', addr.street || 'Main Road', addr.area || 'Indiranagar',
+            addr.landmark || null, addr.city || 'Bengaluru', addr.state || 'Karnataka', addr.pincode || '560038',
+            cart.deliveryAddress || addr.fullAddress, cart.itemTotal || cart.total,
+            cart.deliveryFee || 30, cart.taxes || 0, cart.discount || 0,
+            orderId
+          ]
+        );
+      }
+      await conn.commit();
+      conn.release();
+    } catch (err) {
+      await conn.rollback();
+      conn.release();
+      console.error('[OrderFlow] Error in showOrderSummary DB:', err.message);
+    }
+
+    session.state = 'ORDER_SUMMARY';
+
+    // Format item details
+    const itemsLines = cart.items.map((it, idx) => {
+      const price = (it.price || 0) * (it.qty || 1);
+      return `${idx + 1}. ${it.name} x ${it.qty || 1} - ₹${price}`;
+    }).join('\n');
+
+    const paymentMethodDisplay = paymentMethod === 'Cash on Delivery' ? 'Cash on Delivery' : 'Razorpay';
+
+    const summaryText =
+`==============================
+   FOODWALA ORDER SUMMARY
+==============================
+Customer Details:
+Name: ${custName}
+Mobile: +91${phone10}
+
+Delivery Address:
+House/Flat: ${addr.houseNumber || 'House No'}
+Street: ${addr.street || 'Street Name'}
+Area: ${addr.area || 'Area'}
+Landmark: ${addr.landmark || 'N/A'}
+City: ${addr.city || 'Bengaluru'}, State: ${addr.state || 'Karnataka'} - ${addr.pincode || '560038'}
+
+Order Details:
+${itemsLines}
+
+Payment Summary:
+Subtotal: ₹${cart.itemTotal || 0}
+Delivery Charges: ₹${cart.deliveryFee || 30}
+Discount: ₹${cart.discount || 0}
+Tax: ₹${cart.taxes || 0}
+------------------------------
+Total Amount: ₹${Math.round(cart.total)}
+------------------------------
+Payment Method: ${paymentMethodDisplay}
+Payment Status: Pending
+Order ID: FW${orderId}
+==============================`;
+
+    return {
+      replyType: 'buttons',
+      bodyText: summaryText,
+      buttons: [
+        { id: 'CONFIRM_ORDER_DETAILS', title: 'Confirm Details ✅' },
+        { id: 'EDIT_ORDER_DETAILS', title: 'Edit Details ✏️' }
+      ]
+    };
+  }
+
+  /**
+   * Handles user interaction with ORDER_SUMMARY screen
+   */
+  async handleOrderSummary(user, session, actionId, text) {
+    const lower = (text || '').toLowerCase().trim();
+    const isConfirm = actionId === 'CONFIRM_ORDER_DETAILS' ||
+      /^(?:confirm|confirm details|yes|ok|correct|proceed|place order)$/i.test(lower) ||
+      lower.includes('confirm');
+
+    const isEdit = actionId === 'EDIT_ORDER_DETAILS' ||
+      /^(?:edit|edit details|change|modify|update)$/i.test(lower) ||
+      lower.includes('edit');
+
+    if (isEdit) {
+      session.state = 'ASK_ADDRESS';
+      return {
+        replyType: 'text',
+        bodyText: '✏️ *Edit Order Details*\nPlease enter your updated delivery address (including House/Flat No, Area, and 6-digit PIN code) or type *cart* to modify items.'
+      };
+    }
+
+    if (isConfirm) {
+      const paymentMethod = session.selectedPaymentMethod || 'UPI / Online Payment';
+      const orderId = session.pendingOrderId;
+
+      if (paymentMethod === 'Cash on Delivery') {
+        const total = Math.round(session.cart?.total || 0);
+        const addr = session.cart?.addressDetails || {};
+        const fullAddr = session.cart?.deliveryAddress || addr.fullAddress || 'Bengaluru';
+
+        if (orderId) {
+          await db.query(
+            `UPDATE orders SET status = 'CONFIRMED', payment_status = 'PENDING', payment_mode = 'Cash on Delivery', updated_at = CURRENT_TIMESTAMP WHERE order_id = ?`,
+            [orderId]
+          );
+          await db.query(
+            `UPDATE payment SET payment_method = 'Cash on Delivery', payment_status = 'PENDING', masked_account = 'Cash', gateway_reference = 'COD Order' WHERE order_id = ?`,
+            [orderId]
+          );
+          await db.query(
+            `INSERT INTO order_status_history (order_id, status, changed_by, remarks) VALUES (?, 'CONFIRMED', 'CUSTOMER_WHATSAPP', 'Customer confirmed order with Cash on Delivery')`,
+            [orderId]
+          );
+        }
+
+        session.state = 'CONFIRMED';
+        session.lastPlacedOrderId = orderId;
+        session.pendingOrderId = null;
+        session.cart = {
+          restaurantId: null,
+          restaurantName: null,
+          items: [],
+          itemTotal: 0,
+          deliveryFee: 30,
+          taxes: 0,
+          discount: 0,
+          couponCode: null,
+          total: 0,
+          deliveryAddress: null
+        };
+
+        const codConfirmText = `🎉 *ORDER CONFIRMED!*\n\n` +
+          `Order ID: *FW${orderId}*\n` +
+          `Payment Mode: *Cash on Delivery*\n` +
+          `Amount to Pay: *₹${total}* (Pay on delivery)\n` +
+          `Delivery to: *${fullAddr}*\n` +
+          `Estimated Delivery: *30-35 mins*\n\n` +
+          `Our kitchen has started preparing your delicious food! 🛵`;
+
+        return {
+          replyType: 'buttons',
+          bodyText: codConfirmText,
+          buttons: [
+            { id: `TRACK_ORDER:${orderId}`, title: '🛵 Track Order' },
+            { id: 'SUPPORT_AGENT', title: '📞 Contact Support' },
+            { id: 'CMD_ORDER', title: '🍽️ Order More' }
+          ]
+        };
+      } else {
+        // Online / UPI
+        const paymentFlow = require('./paymentFlow');
+        return await paymentFlow.promptUpiPayment(user, session, orderId);
+      }
+    }
+
+    return {
+      replyType: 'buttons',
+      bodyText: 'Please review your order summary above and confirm your details to proceed.',
+      buttons: [
+        { id: 'CONFIRM_ORDER_DETAILS', title: 'Confirm Details ✅' },
+        { id: 'EDIT_ORDER_DETAILS', title: 'Edit Details ✏️' }
+      ]
+    };
   }
 
   /**
@@ -662,6 +1067,7 @@ class OrderFlow {
    * Handles verification or payment method switch in AWAITING_PAYMENT state
    */
   async handleAwaitingPayment(user, session, actionId, text) {
+    const paymentFlow = require('./paymentFlow');
     const lower = (text || '').toLowerCase().trim();
 
     const isPaid = actionId === 'UPI_VERIFY' ||
@@ -670,15 +1076,21 @@ class OrderFlow {
       lower.includes('i have paid') ||
       lower === 'paid';
 
+    // UTR submission check
+    const utrMatch = text.match(/\b(?:utr|ref|txn|reference)?\s*([0-9]{10,22})\b/i);
+    if (utrMatch) {
+      return await paymentFlow.recordManualUtr(user, session, utrMatch[1]);
+    }
+
     if (isPaid) {
-      return await this.executeOrderPlacement(user, session, 'UPI / Online Payment', 'SUCCESS');
+      return await paymentFlow.verifyPayment(user, session);
     }
 
     const isCod = actionId === 'PAY_COD' ||
       /\b(?:cod|cash|switch\s*to\s*cod|pay\s*cod|cash\s*on\s*delivery)\b/i.test(lower);
 
     if (isCod) {
-      return await this.executeOrderPlacement(user, session, 'Cash on Delivery', 'PENDING');
+      return await paymentFlow.switchToCod(user, session);
     }
 
     if (actionId === 'PAY_UPI' || /\b(?:upi|pay\s*on\s*upi|pay\s*upi|online)\b/i.test(lower)) {
@@ -835,31 +1247,54 @@ class OrderFlow {
       const phone10 = user.phone_e164.length >= 10 ? user.phone_e164.slice(-10) : user.phone_e164;
       const effectiveUserId = user.user_id || 1; // Fallback to guest user ID
 
+      const addr = cart.addressDetails || {};
+      const houseNo = addr.houseNumber || null;
+      const street = addr.street || null;
+      const area = addr.area || 'Bengaluru';
+      const landmark = addr.landmark || null;
+      const city = addr.city || 'Bengaluru';
+      const state = addr.state || 'Karnataka';
+      const pincode = addr.pincode || null;
+      const altPhone = addr.alternatePhone || null;
+      const instructions = addr.instructions || null;
+      const custEmail = addr.email || null;
+      const custName = cart.customerName || user.name || 'Valued Customer';
+      const fullAddr = cart.deliveryAddress || addr.fullAddress || 'Bengaluru Central';
+
       // 1. Insert into orders table
       const [orderResult] = await connection.execute(
         `INSERT INTO orders (
           restaurant_id, user_id, total_amount, status, payment_mode,
-          customer_name, customer_phone, delivery_address, delivery_fee,
-          taxes, discount, item_total, payment_status, estimated_delivery_time,
-          area, city
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          customer_name, customer_phone, customer_email, customer_alternate_phone,
+          house_number, street, area, landmark, city, state, pincode,
+          delivery_instructions, delivery_address, delivery_fee, taxes, discount,
+          item_total, payment_status, estimated_delivery_time
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           cart.restaurantId || 1,
           effectiveUserId,
           cart.total,
-          'PLACED',
+          'CONFIRMED',
           paymentMode,
-          user.name || 'Valued Customer',
+          custName,
           phone10,
-          cart.deliveryAddress || 'Bengaluru Central',
-          cart.deliveryFee,
-          cart.taxes,
+          custEmail,
+          altPhone,
+          houseNo,
+          street,
+          area,
+          landmark,
+          city,
+          state,
+          pincode,
+          instructions,
+          fullAddr,
+          cart.deliveryFee || 30,
+          cart.taxes || 0,
           cart.discount || 0,
-          cart.itemTotal,
+          cart.itemTotal || cart.total,
           paymentStatus,
-          '30-35 mins',
-          'Bengaluru',
-          'Bengaluru'
+          '30-35 mins'
         ]
       );
 

@@ -115,9 +115,10 @@ class WhatsAppQueue {
       if (convRows && convRows.length > 0) {
         conversationId = convRows[0].conversation_id;
       } else {
+        const safePhone = fromPhone10 || (user?.phone_e164 ? user.phone_e164.slice(-10) : (fromWaId ? fromWaId.slice(-10) : '0000000000'));
         const [cRes] = await db.query(
           'INSERT INTO whatsapp_conversations (wa_id, phone_number, user_id, customer_name) VALUES (?, ?, ?, ?)',
-          [fromWaId, fromPhone10, user.user_id, user.name]
+          [fromWaId, safePhone, user?.user_id || 1, user?.name || customerName || 'Valued Customer']
         );
         conversationId = cRes.insertId;
       }

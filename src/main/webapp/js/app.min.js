@@ -921,21 +921,65 @@ const FoodWalaApp = (function () {
       }
     },
 
-    registerWithMobile: function (rawPhone, name, email, address) {
+    registerWithMobile: async function (rawPhone, name, email, address) {
       const normalized = this.normalizePhone(rawPhone);
       if (!normalized) return null;
 
       const cleanName = (name || '').trim() || 'Food Lover';
       const cleanEmail = (email && email.trim()) ? email.trim().toLowerCase() : null;
+      const cleanAddress = (address || '').trim();
+
+      // 1. Try Live Backend first so admin sees this mobile user & login history in TiDB
+      if (typeof window !== 'undefined' && window.FoodWalaApi && typeof window.FoodWalaApi.registerMobile === 'function') {
+        try {
+          const apiRes = await window.FoodWalaApi.registerMobile({
+            phone: normalized,
+            name: cleanName,
+            email: cleanEmail,
+            address: cleanAddress
+          });
+          if (apiRes && apiRes.success && apiRes.user) {
+            setStorage(STORAGE_KEYS.CURRENT_USER, apiRes.user);
+            if (apiRes.token) {
+              try { localStorage.setItem('foodwala_auth_token', apiRes.token); } catch (e) {}
+            }
+            window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: apiRes.user }));
+            updateUserNavUI();
+            return apiRes.user;
+          }
+        } catch (apiErr) {
+          console.warn('[FoodWala Auth] Live registerMobile failed, falling back to mock:', apiErr);
+        }
+      }
+
+      // 2. Fallback to mockAdapter so user is persisted in foodwala_mock_users + foodwala_mock_login_history
+      if (typeof window !== 'undefined' && window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.registerMobile === 'function') {
+        try {
+          const mockRes = await window.FoodWalaAdapters.mock.registerMobile({
+            phone: normalized,
+            name: cleanName,
+            email: cleanEmail,
+            address: cleanAddress
+          });
+          if (mockRes && mockRes.success && mockRes.user) {
+            updateUserNavUI();
+            return mockRes.user;
+          }
+        } catch (mockErr) {
+          console.warn('[FoodWala Auth] Mock registerMobile error:', mockErr);
+        }
+      }
 
       const newUser = {
         userId: Date.now(),
         name: cleanName,
+        username: cleanName,
         phone: normalized,
         email: cleanEmail,
-        role: (cleanIdentifier.toLowerCase().includes("delivery") || cleanIdentifier.toLowerCase() === "deliveryfoodwala@gmail.com") ? "partner" : ((cleanIdentifier.toLowerCase().includes("admin") || cleanIdentifier.toLowerCase() === "adminfoodwala@gmail.com") ? "admin" : "customer"),
+        role: 'customer',
+        lastLogin: new Date().toISOString(),
         memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-        addresses: address ? [
+        addresses: cleanAddress ? [
           {
             id: 'addr_' + Date.now(),
             userId: Date.now(),
@@ -944,30 +988,28 @@ const FoodWalaApp = (function () {
             fullName: cleanName,
             phone: normalized,
             houseNo: '',
-            street: address,
+            street: cleanAddress,
             area: 'Bengaluru',
             city: 'Bengaluru',
             state: 'Karnataka',
             pincode: '560001',
             latitude: 12.9716,
             longitude: 77.5946,
-            addressLine: address + ', Bengaluru, Karnataka - 560001',
+            addressLine: cleanAddress + ', Bengaluru, Karnataka - 560001',
             isDefault: true
           }
         ] : []
       };
 
-      // Save to registered users pool
-      const registered = getStorage('foodwala_registered_users', []);
-      const idx = registered.findIndex(u => u.phone === normalized || (cleanEmail && u.email === cleanEmail));
-      if (idx > -1) {
-        registered[idx] = { ...registered[idx], ...newUser };
-      } else {
-        registered.push(newUser);
-      }
-      setStorage('foodwala_registered_users', registered);
-
       setStorage(STORAGE_KEYS.CURRENT_USER, newUser);
+      try {
+        localStorage.setItem('foodwala_login_event_ping', String(Date.now()));
+        if (typeof BroadcastChannel !== 'undefined') {
+          const bc = new BroadcastChannel('foodwala_auth_channel');
+          bc.postMessage({ type: 'login', provider: 'otp_register', phone: normalized, ts: Date.now() });
+          bc.close();
+        }
+      } catch (e) {}
       window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: newUser }));
       updateUserNavUI();
       return newUser;

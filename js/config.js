@@ -2,15 +2,17 @@
  * FoodWala Unified Application Configuration & Health Monitor (config.js)
  * 
  * - NO backend calls on page load (prevents red console errors during browsing).
- * - Shared checkBackend() with a 60-second memory + sessionStorage cache.
- * - Single request per 60s window across the entire application.
- * - Offline Demo Mode banner on target pages (login, register, checkout, orders).
+ * - Shared checkBackend() with in-flight promise deduplication and smart caching
+ *   (60s cache when healthy, 5m backoff on 404/offline to prevent console spam).
+ * - Default to LIVE mode so real customer logins sync across all devices via backend + TiDB.
+ * - Explicit offline demo mode via ?mode=mock, ?demo=true, or localStorage.foodwala_force_mock='true'.
  */
 (function (window) {
   'use strict';
 
-  const HEALTH_TIMEOUT_MS = 3000;
-  const CACHE_TTL_MS = 60000; // 60 seconds
+  const HEALTH_TIMEOUT_MS = 3500;
+  const CACHE_TTL_MS = 60000; // 60 seconds when healthy
+  const ERROR_BACKOFF_TTL_MS = 300000; // 5 minutes backoff when 404/offline
   const BANNER_ID = 'foodwala-offline-demo-banner';
   const BANNER_TEXT = 'Demo mode: backend offline. Data is stored only in this browser.';
 
@@ -20,26 +22,31 @@
     (window.location.hostname.endsWith('github.io') || window.location.hostname.includes('github.io'));
 
   // Explicit demo/mock mode check:
-  // ONLY enable mock mode if ?mode=mock or ?demo=true in URL, or localStorage flag is set
+  // Default to LIVE mode on both localhost and GitHub Pages so customer logins are visible to Admin across devices.
+  // Mock mode is ONLY forced when explicitly requested (?mode=mock, ?demo=true, or localStorage flag).
   const urlParams = (typeof window !== 'undefined' && window.location && window.location.search) ? 
     new URLSearchParams(window.location.search) : null;
   const isExplicitDemo = urlParams ? (urlParams.get('mode') === 'mock' || urlParams.get('demo') === 'true') : false;
   const isForcedMock = (typeof localStorage !== 'undefined') && localStorage.getItem('foodwala_force_mock') === 'true';
-  // On GitHub Pages static hosting or when demo flag is present, run verified mock engine
-  const shouldRunMock = isExplicitDemo || isForcedMock || isGitHubPages;
+  const shouldRunMock = isExplicitDemo || isForcedMock;
 
   window.FOODWALA_CONFIG = {
     MODE: shouldRunMock ? 'mock' : 'live',
     API_BASE_URL: isLocalHost ? 'http://localhost:5000' : 'https://foodwala-backend.onrender.com',
     DEMO_MODE: shouldRunMock,
+    IS_GITHUB_PAGES: Boolean(isGitHubPages),
     WHATSAPP_SUPPORT_NUMBER: '918500457005'
   };
+
+  // Backwards-compatible alias for any legacy callers referencing window.FoodWalaConfig
+  window.FoodWalaConfig = window.FOODWALA_CONFIG;
 
   // Explicit demo mode indicator
   window.FOODWALA_IS_DEMO_MODE = shouldRunMock;
 
   let isDemoMode = shouldRunMock;
-  let memoryHealthCache = null; // { isUp: boolean, timestamp: number }
+  let memoryHealthCache = null; // { isUp: boolean, statusCode: number, timestamp: number, ttlMs: number }
+  let inFlightHealthPromise = null; // Deduplicates concurrent /api/health calls
   const statusListeners = [];
 
   function getHealthUrl() {
@@ -50,12 +57,24 @@
   // Restore cached health status from sessionStorage on startup
   function initFromCache() {
     if (!shouldRunMock) {
-      // Production / standard mode: ALWAYS ensure live mode
       isDemoMode = false;
       window.FOODWALA_IS_DEMO_MODE = false;
       if (window.FOODWALA_CONFIG) {
         window.FOODWALA_CONFIG.MODE = 'live';
         window.FOODWALA_CONFIG.DEMO_MODE = false;
+      }
+      if (typeof sessionStorage !== 'undefined') {
+        try {
+          const stored = sessionStorage.getItem('foodwala_backend_health');
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            const now = Date.now();
+            const ttl = parsed.ttlMs || (parsed.isUp ? CACHE_TTL_MS : ERROR_BACKOFF_TTL_MS);
+            if (parsed && typeof parsed.isUp === 'boolean' && (now - parsed.timestamp < ttl)) {
+              memoryHealthCache = parsed;
+            }
+          }
+        } catch (e) {}
       }
       return;
     }
@@ -66,7 +85,8 @@
         if (stored) {
           const parsed = JSON.parse(stored);
           const now = Date.now();
-          if (parsed && typeof parsed.isUp === 'boolean' && (now - parsed.timestamp < CACHE_TTL_MS)) {
+          const ttl = parsed.ttlMs || (parsed.isUp ? CACHE_TTL_MS : ERROR_BACKOFF_TTL_MS);
+          if (parsed && typeof parsed.isUp === 'boolean' && (now - parsed.timestamp < ttl)) {
             memoryHealthCache = parsed;
             return;
           }
@@ -83,17 +103,19 @@
 
   /**
    * One shared checkBackend() function:
-   * - Checks memory cache (< 60s)
-   * - Checks sessionStorage (< 60s)
-   * - Makes exactly ONE network call with 3s timeout only if cache expired
-   * - Does NOT silently switch production to mock mode if backend is unreachable
+   * - Deduplicates concurrent in-flight calls (prevents duplicate 404 console errors)
+   * - Checks memory cache and sessionStorage cache (60s OK, 5m backoff on 404/offline)
+   * - Does NOT silently switch explicit production mode to mock mode
    */
   async function checkBackend(forceRefresh = false) {
     const now = Date.now();
 
     // 1. Check in-memory cache
-    if (!forceRefresh && memoryHealthCache && (now - memoryHealthCache.timestamp < CACHE_TTL_MS)) {
-      return memoryHealthCache.isUp;
+    if (!forceRefresh && memoryHealthCache) {
+      const ttl = memoryHealthCache.ttlMs || (memoryHealthCache.isUp ? CACHE_TTL_MS : ERROR_BACKOFF_TTL_MS);
+      if (now - memoryHealthCache.timestamp < ttl) {
+        return memoryHealthCache.isUp;
+      }
     }
 
     // 2. Check sessionStorage
@@ -102,49 +124,66 @@
         const stored = sessionStorage.getItem('foodwala_backend_health');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (parsed && typeof parsed.isUp === 'boolean' && (now - parsed.timestamp < CACHE_TTL_MS)) {
-            memoryHealthCache = parsed;
-            return parsed.isUp;
+          if (parsed && typeof parsed.isUp === 'boolean') {
+            const ttl = parsed.ttlMs || (parsed.isUp ? CACHE_TTL_MS : ERROR_BACKOFF_TTL_MS);
+            if (now - parsed.timestamp < ttl) {
+              memoryHealthCache = parsed;
+              return parsed.isUp;
+            }
           }
         }
       } catch (e) {}
     }
 
-    // 3. Make ONE single request with 3s timeout
-    let isUp = false;
-    if (typeof fetch !== 'undefined') {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
+    // 3. Deduplicate concurrent calls
+    if (!forceRefresh && inFlightHealthPromise) {
+      return await inFlightHealthPromise;
+    }
 
-      try {
-        const res = await fetch(getHealthUrl(), {
-          method: 'GET',
-          mode: 'cors',
-          signal: controller.signal,
-          cache: 'no-cache'
-        });
-        clearTimeout(timeoutId);
-        isUp = res.ok;
-      } catch (err) {
-        clearTimeout(timeoutId);
-        isUp = false;
+    inFlightHealthPromise = (async () => {
+      let isUp = false;
+      let statusCode = 0;
+      if (typeof fetch !== 'undefined') {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
+
+        try {
+          const res = await fetch(getHealthUrl(), {
+            method: 'GET',
+            mode: 'cors',
+            signal: controller.signal,
+            cache: 'no-cache'
+          });
+          clearTimeout(timeoutId);
+          statusCode = res.status;
+          isUp = res.ok;
+        } catch (err) {
+          clearTimeout(timeoutId);
+          isUp = false;
+        }
       }
-    }
 
-    // 4. Save to memory and sessionStorage
-    memoryHealthCache = { isUp, timestamp: Date.now() };
-    if (typeof sessionStorage !== 'undefined') {
-      try {
-        sessionStorage.setItem('foodwala_backend_health', JSON.stringify(memoryHealthCache));
-      } catch (e) {}
-    }
+      // 4. Save to memory and sessionStorage with longer backoff on 404/offline
+      const ttlMs = isUp ? CACHE_TTL_MS : ERROR_BACKOFF_TTL_MS;
+      memoryHealthCache = { isUp, statusCode, timestamp: Date.now(), ttlMs };
+      if (typeof sessionStorage !== 'undefined') {
+        try {
+          sessionStorage.setItem('foodwala_backend_health', JSON.stringify(memoryHealthCache));
+        } catch (e) {}
+      }
 
-    // If explicit mock mode was NOT requested, NEVER silently switch production to mock mode!
-    if (shouldRunMock) {
-      setMode(!isUp);
-    }
+      if (shouldRunMock) {
+        setMode(!isUp);
+      }
 
-    return isUp;
+      return isUp;
+    })();
+
+    try {
+      return await inFlightHealthPromise;
+    } finally {
+      inFlightHealthPromise = null;
+    }
   }
 
   function setMode(demoActive) {
@@ -191,19 +230,7 @@
     } catch (e) {}
   }
 
-  function isTargetPageForBanner() {
-    if (typeof window === 'undefined' || !window.location) return false;
-    const path = window.location.pathname.toLowerCase();
-    return (
-      path.includes('login') ||
-      path.includes('register') ||
-      path.includes('checkout') ||
-      path.includes('orders')
-    );
-  }
-
   function renderBanner() {
-    // Disabled - completely removed per user request
     removeBanner();
   }
 
@@ -227,6 +254,7 @@
     checkBackend: checkBackend,
     checkHealth: checkBackend,
     isDemoMode: function () { return isDemoMode; },
+    isExplicitMock: function () { return shouldRunMock; },
     setMode: setMode,
     onStatusChange: function (fn) { statusListeners.push(fn); },
     renderBanner: renderBanner,

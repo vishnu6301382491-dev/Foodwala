@@ -575,20 +575,23 @@
       try {
         let authResult = null;
 
-        // 1. Try Live Backend Verification first
+        // 1. Try Live Backend Verification first (generous 12s timeout for cold starts / DB write)
         if (window.FoodWalaApi && typeof window.FoodWalaApi.loginWithGoogle === 'function') {
           try {
             authResult = await Promise.race([
               window.FoodWalaApi.loginWithGoogle(verifiedProfile),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('Backend timeout')), 3500))
+              new Promise((_, reject) => setTimeout(() => reject(new Error('Backend timeout')), 12000))
             ]);
           } catch (apiErr) {
             console.warn('[FoodWala Google Auth] Live API unavailable, falling back to local adapter:', apiErr);
           }
         }
 
-        // 2. If live API not connected, link/register securely in client storage adapter
-        if (!authResult || !authResult.success) {
+        // 2. If live API returned an explicit 400/401 validation error, do NOT mask it with a fake mock login
+        const isExplicitAuthError = authResult && !authResult.success && (authResult.status === 400 || authResult.status === 401 || authResult.status === 423);
+
+        // 3. If live API not connected / offline / 404 / 5xx, link/register securely in client storage adapter
+        if (!isExplicitAuthError && (!authResult || !authResult.success)) {
           if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.loginWithGoogle === 'function') {
             authResult = await window.FoodWalaAdapters.mock.loginWithGoogle(verifiedProfile);
           } else if (window.FoodWalaApp && window.FoodWalaApp.Auth && typeof window.FoodWalaApp.Auth.loginWithGoogle === 'function') {
@@ -604,6 +607,12 @@
             if (authResult.token) {
               localStorage.setItem('foodwala_auth_token', authResult.token);
               sessionStorage.setItem('foodwala_auth_token', authResult.token);
+            }
+            localStorage.setItem('foodwala_login_event_ping', String(Date.now()));
+            if (typeof BroadcastChannel !== 'undefined') {
+              const bc = new BroadcastChannel('foodwala_auth_channel');
+              bc.postMessage({ type: 'login', provider: 'google', email: authResult.user.email, ts: Date.now() });
+              bc.close();
             }
             window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: authResult.user }));
           } catch (e) {}

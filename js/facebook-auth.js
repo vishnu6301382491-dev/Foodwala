@@ -81,7 +81,7 @@
   function fetchUserProfile(authResponse) {
     if (typeof FB === 'undefined') return;
 
-    FB.api('/me', { fields: 'id,name,first_name,last_name,email,picture.width(200).height(200)' }, function (userInfo) {
+    FB.api('/me', { fields: 'id,name,first_name,last_name,email,picture.width(200).height(200)' }, async function (userInfo) {
       console.log('[FoodWala Facebook Auth] Profile received:', userInfo);
 
       if (!userInfo || userInfo.error) {
@@ -93,35 +93,58 @@
       }
 
       // Determine active role if selected in UI or URL query
-      let targetRole = 'CUSTOMER';
+      let targetRole = 'customer';
       try {
         const urlParams = new URLSearchParams(window.location.search);
-        const queryRole = (urlParams.get('role') || urlParams.get('portal') || '').toUpperCase();
-        if (queryRole) {
+        const queryRole = (urlParams.get('role') || urlParams.get('portal') || '').toLowerCase();
+        if (queryRole && ['customer', 'partner', 'restaurant'].includes(queryRole)) {
           targetRole = queryRole;
         } else if (typeof window.selectedRole !== 'undefined' && window.selectedRole) {
-          targetRole = String(window.selectedRole).toUpperCase();
+          const r = String(window.selectedRole).toLowerCase();
+          if (['customer', 'partner', 'restaurant'].includes(r)) targetRole = r;
         } else if (typeof window.selectedRegRole !== 'undefined' && window.selectedRegRole) {
-          targetRole = String(window.selectedRegRole).toUpperCase();
+          const r = String(window.selectedRegRole).toLowerCase();
+          if (['customer', 'partner', 'restaurant'].includes(r)) targetRole = r;
         }
       } catch (e) {}
 
-      // Construct verified FoodWala customer object
+      // Construct Facebook profile payload and sync with backend + login history
       const safeEmail = userInfo.email || (userInfo.id + '@facebook.foodwala.com');
-      const token = (authResponse && authResponse.accessToken) ? authResponse.accessToken : null;
-      const customer = {
-        userId: userInfo.id,
+      const fbToken = (authResponse && authResponse.accessToken) ? authResponse.accessToken : null;
+      const fbPayload = {
+        accessToken: fbToken,
         id: userInfo.id,
         name: userInfo.name || 'Facebook User',
-        username: userInfo.name || 'Facebook User',
+        email: safeEmail,
+        picture: userInfo.picture && userInfo.picture.data ? userInfo.picture.data.url : null,
+        role: targetRole
+      };
+
+      let authResult = null;
+      try {
+        if (window.FoodWalaApi && typeof window.FoodWalaApi.loginWithFacebook === 'function') {
+          authResult = await window.FoodWalaApi.loginWithFacebook(fbPayload);
+        } else if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.loginWithFacebook === 'function') {
+          authResult = await window.FoodWalaAdapters.mock.loginWithFacebook(fbPayload);
+        }
+      } catch (apiErr) {
+        console.warn('[FoodWala Facebook Auth] API sync error:', apiErr);
+      }
+
+      const customer = (authResult && authResult.success && authResult.user) ? authResult.user : {
+        userId: userInfo.id,
+        id: userInfo.id,
+        name: fbPayload.name,
+        username: fbPayload.name,
         email: safeEmail,
         phone: (userInfo && userInfo.phone) || '',
         role: targetRole,
-        avatar: userInfo.picture && userInfo.picture.data ? userInfo.picture.data.url : null,
+        avatar: fbPayload.picture,
         authProvider: 'facebook',
-        accessToken: token,
+        accessToken: fbToken,
         loginTime: new Date().toISOString()
       };
+      const token = (authResult && authResult.token) || fbToken;
 
       // Persist in local and session browser storage across all standard keys
       const userStr = JSON.stringify(customer);
@@ -135,6 +158,12 @@
         if (token) {
           localStorage.setItem('foodwala_auth_token', token);
           sessionStorage.setItem('foodwala_auth_token', token);
+        }
+        localStorage.setItem('foodwala_login_event_ping', String(Date.now()));
+        if (typeof BroadcastChannel !== 'undefined') {
+          const bc = new BroadcastChannel('foodwala_auth_channel');
+          bc.postMessage({ type: 'login', provider: 'facebook', email: customer.email, ts: Date.now() });
+          bc.close();
         }
       } catch (storageErr) {
         console.warn('[FoodWala Facebook Auth] Storage error:', storageErr);

@@ -58,9 +58,78 @@ class IntentRouter {
     }
 
     if (incomingMsg.type === 'image') {
+      const mediaService = require('./services/mediaService');
+      const phone10 = user.phone_e164 ? user.phone_e164.slice(-10) : '';
+
+      // Lookup if customer has a pending order
+      let pendingOrder = null;
+      try {
+        const [orders] = await db.query(
+          `SELECT order_id, total_amount, status, payment_status, customer_name
+           FROM orders 
+           WHERE customer_phone = ? AND (status = 'PAYMENT_PENDING' OR payment_status = 'PENDING')
+           ORDER BY order_id DESC LIMIT 1`,
+          [phone10]
+        );
+        if (orders && orders.length > 0) pendingOrder = orders[0];
+      } catch (dbErr) {
+        console.warn('[Router] Error finding pending order for screenshot:', dbErr.message);
+      }
+
+      let screenshotUrl = null;
+      if (incomingMsg.mediaId) {
+        const orderSuffix = pendingOrder ? pendingOrder.order_id : 'guest';
+        screenshotUrl = await mediaService.downloadMedia(
+          incomingMsg.mediaId,
+          `screenshot_FW${orderSuffix}_${Date.now()}.jpg`
+        );
+      }
+
+      if (pendingOrder) {
+        // Link screenshot to orders and payment tables
+        if (screenshotUrl) {
+          try {
+            await db.query(
+              'UPDATE orders SET screenshot_url = ? WHERE order_id = ?',
+              [screenshotUrl, pendingOrder.order_id]
+            );
+            await db.query(
+              'UPDATE payment SET screenshot_url = ?, gateway_reference = "Screenshot Uploaded" WHERE order_id = ?',
+              [screenshotUrl, pendingOrder.order_id]
+            );
+            await db.query(
+              'INSERT INTO order_status_history (order_id, status, changed_by, remarks) VALUES (?, "PAYMENT_PENDING", "CUSTOMER_WHATSAPP", ?)',
+              [pendingOrder.order_id, `Payment screenshot uploaded by customer (${screenshotUrl})`]
+            );
+          } catch (updateErr) {
+            console.warn('[Router] Error linking screenshot to DB:', updateErr.message);
+          }
+        }
+
+        const amountFormatted = Math.round(pendingOrder.total_amount);
+        const receiptReply = `📸 *Payment Screenshot Received!*\n\n` +
+          `Order ID: *FW${pendingOrder.order_id}*\n` +
+          `Amount: *₹${amountFormatted}*\n\n` +
+          `We have attached your payment receipt to your order for our accounts team.\n\n` +
+          `⚠️ *Important:* A screenshot is supporting evidence and does not auto-confirm orders. Our system verifies payments directly through Razorpay.\n\n` +
+          `Once your payment is completed on Razorpay, tap the button below to verify:`;
+
+        return {
+          replyType: 'buttons',
+          bodyText: receiptReply,
+          buttons: [
+            { id: 'UPI_VERIFY', title: 'I Have Paid ✅' },
+            { id: 'PAY_COD', title: 'Switch to COD 💵' }
+          ],
+          route: 'rule',
+          intent: 'payment_screenshot'
+        };
+      }
+
+      // If no pending order, acknowledge receipt
       return {
         replyType: 'buttons',
-        bodyText: messages.getMsg(lang, 'mediaReceivedImage'),
+        bodyText: `📸 *Image Received!*\n\nThank you for sharing your photo with FoodWala. Our customer care team has received your attachment.\n\nHow can we help you today?`,
         buttons: messages.getMsg(lang, 'greetingButtons'),
         route: 'rule',
         intent: 'media_image'
@@ -222,8 +291,17 @@ class IntentRouter {
     }
 
     // Cart & Checkout Global Commands (any state)
+    if (session && session.state === 'AWAITING_PAYMENT') {
+      const paymentFlow = require('./flows/paymentFlow');
+      const utrMatch = rawText.match(/\b(?:utr|ref|txn|reference)?\s*([0-9]{10,22})\b/i);
+      if (utrMatch) {
+        const utrRes = await paymentFlow.recordManualUtr(user, session, utrMatch[1]);
+        if (utrRes) return { ...utrRes, route: 'flow', intent: 'payment_utr_claim' };
+      }
+    }
     const hasCartItems = session && session.cart && session.cart.items && session.cart.items.length > 0;
     const isCartCheckoutTrigger = actionId === 'CART_CHECKOUT' || actionId === 'CHECKOUT' || actionId === 'PAY' ||
+      actionId === 'CONFIRM_ORDER_DETAILS' || actionId === 'EDIT_ORDER_DETAILS' || session?.state === 'ORDER_SUMMARY' ||
       actionId === 'VIEW_CART' || actionId === 'CART_CLEAR' || actionId === 'CLEAR_CART' ||
       actionId === 'CART_ADD_MORE' || actionId === 'ADD_MORE' ||
       actionId.startsWith('PAY_') || actionId.startsWith('UPI_') ||
@@ -318,7 +396,7 @@ class IntentRouter {
     // STEP 6: Rule Keywords (Multi-Language)
     // -------------------------------------------------------------
     // Tracking
-    if (/\b(?:track|tracking|where\s*is\s*my\s*order|order\s*status|eta|rider|delivery\s*status|kaha\s*hai|ekkada|yelli)\b/i.test(lower)) {
+    if (/\b(?:track(?:ing)?|where\s*is\s*my\s*(?:food|order)|order\s*status|\bstatus\b|eta|rider|delivery\s*status|kaha\s*hai|ekkada|yelli)\b/i.test(lower)) {
       session.unknownCount = 0;
       const trackRes = await trackingFlow.handle(user, session, orderId);
       return { ...trackRes, route: 'rule', intent: 'track_order' };

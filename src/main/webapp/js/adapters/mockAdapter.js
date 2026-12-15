@@ -320,7 +320,7 @@
         lockedUntil: 0
       },
       {
-        userId: 5,
+        userId: 103,
         name: 'Ramesh Kumar (Delivery Partner)',
         username: 'delivery_partner',
         email: 'delivery@foodwala.com',
@@ -396,16 +396,68 @@
     return users;
   }
 
-  function logLoginAttempt(identifier, status, details = '') {
+  function emitMockAuthPing(eventType, userObj = null) {
+    try {
+      localStorage.setItem('foodwala_login_event_ping', String(Date.now()));
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('foodwala_auth_channel');
+        bc.postMessage({
+          type: eventType || 'login',
+          provider: 'mock',
+          email: userObj ? userObj.email : null,
+          ts: Date.now()
+        });
+        bc.close();
+      }
+    } catch (e) {}
+  }
+
+  function logLoginAttempt(identifier, status, details = '', userObj = null) {
     const history = getLocal(STORAGE_KEYS.LOGIN_HISTORY, []);
-    history.unshift({
-      timestamp: new Date().toISOString(),
-      identifier: identifier,
-      status: status, // "SUCCESS" or "FAILED"
-      details: details,
-      ip: '127.0.0.1 (Browser Mock)'
-    });
-    setLocal(STORAGE_KEYS.LOGIN_HISTORY, history.slice(0, 100)); // Keep latest 100
+    const cleanId = String(identifier || '').trim();
+    const isEmail = cleanId.includes('@');
+    const nowIso = new Date().toISOString();
+
+    let resolvedUser = userObj;
+    if (!resolvedUser && cleanId) {
+      try {
+        const users = getLocal(STORAGE_KEYS.MOCK_USERS, []);
+        if (Array.isArray(users)) {
+          const normPhone = normalizePhone(cleanId);
+          resolvedUser = users.find(u =>
+            (isEmail && (u.email || '').toLowerCase() === cleanId.toLowerCase()) ||
+            (normPhone && normalizePhone(u.phone) === normPhone)
+          ) || null;
+        }
+      } catch (e) {}
+    }
+
+    const numericIds = history.map(h => parseInt(h.id, 10)).filter(n => !isNaN(n));
+    const nextId = numericIds.length > 0 ? Math.max(...numericIds) + 1 : 1;
+
+    const entry = {
+      id: nextId,
+      user_id: resolvedUser ? (resolvedUser.userId || resolvedUser.user_id || resolvedUser.id || null) : null,
+      login_time: nowIso,
+      loginTime: nowIso,
+      timestamp: nowIso,
+      username: resolvedUser ? (resolvedUser.name || resolvedUser.username || 'User') : (status === 'UNKNOWN_USER' ? 'Unregistered Visitor' : (cleanId || 'Unknown')),
+      name: resolvedUser ? (resolvedUser.name || resolvedUser.username || 'User') : (status === 'UNKNOWN_USER' ? 'Unregistered Visitor' : (cleanId || 'Unknown')),
+      email: resolvedUser ? (resolvedUser.email || '') : (isEmail ? cleanId : ''),
+      phone: resolvedUser ? (resolvedUser.phone || '') : (!isEmail ? cleanId : ''),
+      identifier: cleanId,
+      role: resolvedUser ? String(resolvedUser.role || 'customer').toLowerCase() : 'unknown',
+      ip_address: '127.0.0.1 (Browser Mock)',
+      ipAddress: '127.0.0.1 (Browser Mock)',
+      user_agent: (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent.slice(0, 255) : 'Browser',
+      status: String(status || 'SUCCESS').toUpperCase(),
+      details: details || ''
+    };
+
+    history.unshift(entry);
+    setLocal(STORAGE_KEYS.LOGIN_HISTORY, history.slice(0, 200)); // Keep latest 200
+    emitMockAuthPing('login_history_updated', resolvedUser);
+    return entry;
   }
 
   // =======================================================================
@@ -685,10 +737,16 @@
       const existing = users.find(u => normalizePhone(u.phone) === normalized);
 
       if (existing) {
+        existing.failedAttempts = 0;
+        existing.lockedUntil = 0;
+        existing.lastLogin = new Date().toISOString();
+        const exIdx = users.findIndex(u => normalizePhone(u.phone) === normalized);
+        if (exIdx > -1) users[exIdx] = existing;
+        setLocal(STORAGE_KEYS.MOCK_USERS, users);
         const token = 'mock_jwt_token_' + Date.now();
         localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
         setLocal(STORAGE_KEYS.CURRENT_USER, existing);
-        logLoginAttempt(normalized, 'SUCCESS', 'Mobile OTP Login');
+        logLoginAttempt(normalized, 'SUCCESS_OTP', 'Mobile OTP Login', existing);
         window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: existing }));
         return { success: true, isNewUser: false, user: existing, token: token };
       } else {
@@ -707,6 +765,7 @@
       }
 
       const users = initMockUsers();
+      const nowIso = new Date().toISOString();
       const newUser = {
         userId: users.length + 1,
         name: cleanName,
@@ -716,7 +775,8 @@
         role: 'customer',
         passwordHash: mockHash('MobileUser_' + Date.now()),
         address: (data.address || '').trim() || 'Bengaluru, Karnataka',
-        memberSince: 'March 2026',
+        memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        lastLogin: nowIso,
         failedAttempts: 0,
         lockedUntil: 0
       };
@@ -727,7 +787,7 @@
       const token = 'mock_jwt_token_' + Date.now();
       localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
       setLocal(STORAGE_KEYS.CURRENT_USER, newUser);
-      logLoginAttempt(normalized, 'SUCCESS', 'Mobile Profile Created');
+      logLoginAttempt(normalized, 'SUCCESS_OTP', 'Mobile Profile Created', newUser);
       window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: newUser }));
 
       return { success: true, user: newUser, token: token };
@@ -776,15 +836,18 @@
         };
       }
 
-      // Create user (Customer or Delivery Partner)
-      const isPartnerRole = (data.role || '').toLowerCase() === 'partner' || (data.role || '').toLowerCase() === 'delivery_partner';
+      // Create user (Customer, Delivery Partner, or Restaurant — never self-register as admin)
+      const requestedRole = String(data.role || 'customer').toLowerCase();
+      const isPartnerRole = requestedRole === 'partner' || requestedRole === 'delivery_partner';
+      const safeRole = isPartnerRole ? 'partner' : (requestedRole === 'restaurant' ? 'restaurant' : 'customer');
+      const nowIso = new Date().toISOString();
       const newUser = {
         userId: users.length + 1,
         name: cleanName,
         username: cleanName,
         email: cleanEmail,
         phone: cleanPhone,
-        role: isPartnerRole ? 'partner' : (data.role || 'customer'),
+        role: safeRole,
         passwordHash: mockHash(password),
         address: (data.address || '').trim() || (isPartnerRole ? 'Bengaluru Delivery Hub' : 'Bengaluru, Karnataka'),
         partnerId: isPartnerRole ? (users.length + 100) : undefined,
@@ -796,7 +859,8 @@
         isAvailable: isPartnerRole ? 1 : undefined,
         status: isPartnerRole ? 'AVAILABLE' : undefined,
         rating: isPartnerRole ? 4.9 : undefined,
-        memberSince: 'October 2026',
+        memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        lastLogin: nowIso,
         failedAttempts: 0,
         lockedUntil: 0
       };
@@ -820,13 +884,14 @@
         vehicleType: newUser.vehicleType,
         deliveryZone: newUser.deliveryZone,
         addresses: [],
+        lastLogin: nowIso,
         memberSince: newUser.memberSince
       };
 
       const token = 'mock_jwt_token_' + Date.now();
       localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
       setLocal(STORAGE_KEYS.CURRENT_USER, safeUser);
-      logLoginAttempt(cleanEmail, 'SUCCESS', 'Email Registration');
+      logLoginAttempt(cleanEmail, 'SUCCESS_REGISTER', 'Email Registration', safeUser);
       window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: safeUser }));
 
       return { success: true, user: safeUser, token: token };
@@ -878,7 +943,7 @@
       }
       // User not found -> Generic error to prevent enumeration
       if (userIndex === -1) {
-        logLoginAttempt(cleanId, 'FAILED', 'Unknown identifier');
+        logLoginAttempt(cleanId, 'UNKNOWN_USER', 'Unregistered identifier', null);
         return {
           success: false,
           message: 'Invalid email/mobile number or password.'
@@ -923,7 +988,7 @@
           user.lockedUntil = Date.now() + (15 * 60 * 1000); // 15-minute lock
           users[userIndex] = user;
           setLocal(STORAGE_KEYS.MOCK_USERS, users);
-          logLoginAttempt(cleanId, 'FAILED', 'Account locked (5 failures)');
+          logLoginAttempt(cleanId, 'LOCKED', 'Account locked (5 failures)', user);
 
           return {
             success: false,
@@ -936,7 +1001,7 @@
 
         users[userIndex] = user;
         setLocal(STORAGE_KEYS.MOCK_USERS, users);
-        logLoginAttempt(cleanId, 'FAILED', `Incorrect password (Attempt ${user.failedAttempts}/5)`);
+        logLoginAttempt(cleanId, 'FAILED', `Incorrect password (Attempt ${user.failedAttempts}/5)`, user);
 
         return {
           success: false,
@@ -972,7 +1037,7 @@
       const token = 'mock_jwt_token_' + Date.now();
       localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
       setLocal(STORAGE_KEYS.CURRENT_USER, safeUser);
-      logLoginAttempt(cleanId, 'SUCCESS', 'Password Login');
+      logLoginAttempt(cleanId, 'SUCCESS', 'Password Login', safeUser);
       window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: safeUser }));
 
       return { success: true, user: safeUser, token: token };
@@ -1108,9 +1173,11 @@
       }
       const email = googleProfile.email.trim().toLowerCase();
       const name = googleProfile.name || email.split('@')[0];
-      const role = (googleProfile.role || 'CUSTOMER').toUpperCase();
+      const reqRole = String(googleProfile.role || 'customer').toLowerCase();
+      const role = ['customer', 'partner', 'restaurant'].includes(reqRole) ? reqRole : 'customer';
       const picture = googleProfile.picture || '';
       const googleSub = googleProfile.sub || '';
+      const nowIso = new Date().toISOString();
 
       const users = initMockUsers();
       let matched = users.find(u => 
@@ -1131,6 +1198,7 @@
           authProvider: 'google',
           picture: picture,
           memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+          lastLogin: nowIso,
           addresses: [],
           failedAttempts: 0,
           lockedUntil: 0
@@ -1140,7 +1208,9 @@
       } else {
         if (picture) matched.picture = picture;
         if (googleSub) matched.googleSub = googleSub;
-        if (googleProfile.role) matched.role = role;
+        matched.lastLogin = nowIso;
+        matched.failedAttempts = 0;
+        matched.lockedUntil = 0;
         matched.authProvider = 'google';
         setLocal(STORAGE_KEYS.MOCK_USERS, users);
       }
@@ -1150,11 +1220,64 @@
       delete safeUser.passwordHash;
       delete safeUser.password_hash;
 
+      const token = 'mock_google_token_' + Date.now();
       setLocal(STORAGE_KEYS.CURRENT_USER, safeUser);
-      setLocal(STORAGE_KEYS.AUTH_TOKEN, 'mock_google_token_' + Date.now());
-      logLoginAttempt(email, 'SUCCESS', 'Google Sign-In');
+      localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
+      logLoginAttempt(email, 'SUCCESS_GOOGLE', 'Google Sign-In', safeUser);
       window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: safeUser }));
-      return { success: true, user: safeUser, token: 'mock_google_token_' + Date.now() };
+      return { success: true, user: safeUser, token: token };
+    },
+
+    // 13c. Facebook Sign-In / Sign-Up (Mock)
+    loginWithFacebook: async function (fbProfile) {
+      if (!fbProfile || (!fbProfile.email && !fbProfile.id)) {
+        return { success: false, message: 'Invalid Facebook account data.' };
+      }
+      const email = (fbProfile.email || (fbProfile.id + '@facebook.foodwala.com')).trim().toLowerCase();
+      const name = fbProfile.name || email.split('@')[0];
+      const reqRole = String(fbProfile.role || 'customer').toLowerCase();
+      const role = ['customer', 'partner', 'restaurant'].includes(reqRole) ? reqRole : 'customer';
+      const nowIso = new Date().toISOString();
+
+      const users = initMockUsers();
+      let matched = users.find(u => (u.email || '').toLowerCase() === email);
+      if (!matched) {
+        matched = {
+          userId: Date.now(),
+          name: name,
+          username: name,
+          email: email,
+          phone: fbProfile.phone || '',
+          role: role,
+          authProvider: 'facebook',
+          picture: fbProfile.picture || '',
+          memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+          lastLogin: nowIso,
+          addresses: [],
+          failedAttempts: 0,
+          lockedUntil: 0
+        };
+        users.push(matched);
+      } else {
+        matched.lastLogin = nowIso;
+        matched.failedAttempts = 0;
+        matched.lockedUntil = 0;
+        matched.authProvider = 'facebook';
+        if (fbProfile.picture) matched.picture = fbProfile.picture;
+      }
+      setLocal(STORAGE_KEYS.MOCK_USERS, users);
+
+      const safeUser = { ...matched };
+      delete safeUser.password;
+      delete safeUser.passwordHash;
+      delete safeUser.password_hash;
+
+      const token = 'mock_fb_token_' + Date.now();
+      setLocal(STORAGE_KEYS.CURRENT_USER, safeUser);
+      localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
+      logLoginAttempt(email, 'SUCCESS_FACEBOOK', 'Facebook Sign-In', safeUser);
+      window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: safeUser }));
+      return { success: true, user: safeUser, token: token };
     },
 
     // 14. Sign Out
@@ -1424,8 +1547,8 @@
           totalOrders: totalOrders > 0 ? totalOrders : (u.role === 'customer' ? 1 : 0),
           total_spent: totalSpent > 0 ? totalSpent : (u.role === 'customer' ? 450.00 : 0),
           totalSpent: totalSpent > 0 ? totalSpent : (u.role === 'customer' ? 450.00 : 0),
-          last_login: u.lastLogin || new Date().toISOString(),
-          lastLogin: u.lastLogin || new Date().toISOString(),
+          last_login: u.lastLogin || null,
+          lastLogin: u.lastLogin || null,
           failed_attempts: u.failedAttempts || 0,
           failedAttempts: u.failedAttempts || 0,
           locked_until: u.lockedUntil || null,
@@ -1711,18 +1834,54 @@
     },
 
     getAdminLoginHistory: async function () {
-      let history = getLocal(STORAGE_KEYS.LOGIN_HISTORY, []);
-      if (!history || history.length === 0) {
-        history = [
-          { id: 1, login_time: new Date().toISOString(), loginTime: new Date().toISOString(), username: 'Administrator', email: 'admin@example.com', phone: '9876543229', ip_address: '127.0.0.1', ipAddress: '127.0.0.1', status: 'SUCCESS' },
-          { id: 2, login_time: new Date(Date.now() - 1800000).toISOString(), loginTime: new Date(Date.now() - 1800000).toISOString(), username: 'Rahul Sharma', email: 'customer@foodwala.com', phone: '9876543210', ip_address: '127.0.0.1', ipAddress: '127.0.0.1', status: 'SUCCESS' },
-          { id: 3, login_time: new Date(Date.now() - 7200000).toISOString(), loginTime: new Date(Date.now() - 7200000).toISOString(), username: 'VISHNU', email: 'vishnuvardhanreddych45@gmail.com', phone: '6301382491', ip_address: '127.0.0.1', ipAddress: '127.0.0.1', status: 'SUCCESS' },
-          { id: 4, login_time: new Date(Date.now() - 10800000).toISOString(), loginTime: new Date(Date.now() - 10800000).toISOString(), username: 'FoodWala Administrator', email: 'admin@foodwala.com', phone: '9876543222', ip_address: '127.0.0.1', ipAddress: '127.0.0.1', status: 'SUCCESS' }
-        ];
+      let history = getLocal(STORAGE_KEYS.LOGIN_HISTORY, null);
+      const users = initMockUsers();
+      if (!Array.isArray(history) || history.length === 0) {
+        return {
+          success: true,
+          history: [
+            { id: 1, login_time: new Date().toISOString(), loginTime: new Date().toISOString(), username: 'Administrator', email: 'admin@example.com', phone: '9876543229', role: 'admin', ip_address: '127.0.0.1', ipAddress: '127.0.0.1', status: 'SUCCESS', details: 'Seed Admin Record' },
+            { id: 2, login_time: new Date(Date.now() - 1800000).toISOString(), loginTime: new Date(Date.now() - 1800000).toISOString(), username: 'Rahul Sharma', email: 'customer@foodwala.com', phone: '9876543210', role: 'customer', ip_address: '127.0.0.1', ipAddress: '127.0.0.1', status: 'SUCCESS', details: 'Seed Customer Record' },
+            { id: 3, login_time: new Date(Date.now() - 7200000).toISOString(), loginTime: new Date(Date.now() - 7200000).toISOString(), username: 'VISHNU', email: 'vishnuvardhanreddych45@gmail.com', phone: '6301382491', role: 'customer', ip_address: '127.0.0.1', ipAddress: '127.0.0.1', status: 'SUCCESS', details: 'Seed Customer Record' }
+          ]
+        };
       }
+
+      // Normalize legacy { timestamp, identifier, status, details, ip } entries so admin.html renders real data
+      const normalizedHistory = history.map((h, idx) => {
+        const ident = String(h.identifier || h.email || h.phone || '').trim();
+        const isEmail = ident.includes('@');
+        const normPhone = !isEmail ? normalizePhone(ident) : null;
+        let matchedUser = null;
+        if (ident) {
+          matchedUser = users.find(u =>
+            (isEmail && (u.email || '').toLowerCase() === ident.toLowerCase()) ||
+            (normPhone && normalizePhone(u.phone) === normPhone)
+          ) || null;
+        }
+        const timeVal = h.login_time || h.loginTime || h.timestamp || new Date().toISOString();
+        const ipVal = h.ip_address || h.ipAddress || h.ip || '127.0.0.1';
+        const statusVal = String(h.status || 'SUCCESS').toUpperCase();
+        return {
+          ...h,
+          id: h.id !== undefined ? h.id : (history.length - idx),
+          login_time: timeVal,
+          loginTime: timeVal,
+          username: h.username || h.name || (matchedUser ? (matchedUser.name || matchedUser.username) : (ident || 'Unknown')),
+          email: h.email || (matchedUser ? matchedUser.email : (isEmail ? ident : '')),
+          phone: h.phone || (matchedUser ? matchedUser.phone : (!isEmail ? ident : '')),
+          role: h.role || (matchedUser ? String(matchedUser.role || 'customer').toLowerCase() : 'unknown'),
+          ip_address: ipVal,
+          ipAddress: ipVal,
+          user_agent: h.user_agent || '',
+          status: statusVal,
+          details: h.details || ''
+        };
+      });
+
       return {
         success: true,
-        history: history
+        history: normalizedHistory
       };
     },
 

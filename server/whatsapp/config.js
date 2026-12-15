@@ -21,7 +21,7 @@ const config = {
   supportPhoneOrUrl: process.env.SUPPORT_AGENT_PHONE_OR_URL || process.env.SUPPORT_PHONE_NUMBER || '+918500457005',
   
   // Security & Webhook
-  webhookVerifyToken: process.env.WEBHOOK_VERIFY_TOKEN || process.env.WHATSAPP_VERIFY_TOKEN || 'FW_wh_verify_9c8e2a71f6404bf4b7b5a3d1e8c6f204d7a9b61e',
+  webhookVerifyToken: process.env.WEBHOOK_VERIFY_TOKEN || process.env.WHATSAPP_VERIFY_TOKEN || '',
   appSecret: process.env.APP_SECRET || process.env.WHATSAPP_APP_SECRET || process.env.META_APP_SECRET || '',
   graphApiVersion: process.env.GRAPH_API_VERSION || process.env.META_GRAPH_API_VERSION || process.env.WHATSAPP_API_VERSION || 'v21.0',
 
@@ -32,7 +32,7 @@ const config = {
   // AI / LLM Configuration
   llmApiKey: process.env.LLM_API_KEY || process.env.AI_API_KEY || '',
   llmProvider: (process.env.AI_PROVIDER || 'gemini').toLowerCase(),
-  llmModelName: process.env.AI_MODEL_NAME || 'gemini-2.0-flash',
+  llmModelName: process.env.AI_MODEL_NAME || 'gemini-3.5-flash',
 
   // Performance Limits (ms)
   webhookAckTargetMs: 200,

@@ -13,6 +13,7 @@
   <!-- Custom CSS -->
   <link rel="stylesheet" href="./css/style.css?v=20261102_05">
   <link rel="stylesheet" href="./css/ui.css">
+  <link rel="stylesheet" href="./css/animations-3d.css">
   <style>
     .stat-card {
       transition: transform 0.2s ease, box-shadow 0.2s ease;
@@ -290,14 +291,14 @@
           <label class="form-label small fw-bold text-muted">Admin Email</label>
           <div class="input-group">
             <span class="input-group-text bg-light text-muted"><i class="bi bi-envelope"></i></span>
-            <input type="email" id="gate-email" class="form-control" value="adminfoodwala@gmail.com" required>
+            <input type="email" id="gate-email" class="form-control" placeholder="admin@foodwala.com" autocomplete="username" required>
           </div>
         </div>
         <div class="mb-3">
           <label class="form-label small fw-bold text-muted">Admin Password</label>
           <div class="input-group">
             <span class="input-group-text bg-light text-muted"><i class="bi bi-shield-lock"></i></span>
-            <input type="password" id="gate-password" class="form-control" value="Vishnu@143" required>
+            <input type="password" id="gate-password" class="form-control" placeholder="Enter admin password" autocomplete="current-password" required>
           </div>
         </div>
         <div id="gate-error" class="alert alert-danger py-2 small d-none mb-3"></div>
@@ -431,7 +432,12 @@
         </li>
         <li class="nav-item" role="presentation">
           <button class="nav-link rounded-pill fw-bold px-4" id="security-tab" data-bs-toggle="pill" data-bs-target="#tab-security" type="button" role="tab">
-            <i class="bi bi-shield-shaded me-2"></i>Login History Log
+            <i class="bi bi-shield-shaded me-2"></i>Login History Log (<span id="tab-security-badge">0</span>)
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link rounded-pill fw-bold px-4" id="payments-tab" data-bs-toggle="pill" data-bs-target="#tab-payments" type="button" role="tab">
+            <i class="bi bi-credit-card-2-front-fill me-2"></i>Payments & UPI Audit (<span id="tab-payments-badge">0</span>)
           </button>
         </li>
       </ul>
@@ -679,13 +685,135 @@
           </div>
         </div>
 
+        <!-- TAB 6: PAYMENTS & UPI AUDIT -->
+        <div class="tab-pane fade" id="tab-payments" role="tabpanel">
+          <div class="card border-0 shadow-sm rounded-4 p-4 bg-white mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+              <div>
+                <h5 class="fw-bold text-dark mb-0"><i class="bi bi-shield-check text-success me-2"></i>Payment Verification & Gateway Audits (<code>fudwala.payment</code>)</h5>
+                <small class="text-muted">Real-time inspection of Razorpay webhooks, UPI transfers, manual UTR claims, and refund tracking</small>
+              </div>
+              <div class="d-flex align-items-center gap-2">
+                <button id="refresh-payments-btn" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold">
+                  <i class="bi bi-arrow-repeat me-1"></i> Refresh Payments
+                </button>
+              </div>
+            </div>
+
+            <!-- Payment Summary KPI Cards -->
+            <div class="row g-3 mb-4">
+              <div class="col-sm-6 col-xl-2">
+                <div class="card border border-light-subtle rounded-3 p-3 bg-light h-100">
+                  <div class="text-muted small fw-bold text-uppercase">Total Collected</div>
+                  <h4 class="fw-bold text-success mb-0" id="pay-kpi-total">₹0</h4>
+                  <div class="small text-muted" id="pay-kpi-paid-count">0 verified payments</div>
+                </div>
+              </div>
+              <div class="col-sm-6 col-xl-2">
+                <div class="card border border-warning-subtle rounded-3 p-3 bg-warning-subtle h-100">
+                  <div class="text-warning-emphasis small fw-bold text-uppercase">Pending Audits</div>
+                  <h4 class="fw-bold text-warning-emphasis mb-0" id="pay-kpi-pending">0</h4>
+                  <div class="small text-muted">Awaiting confirmation</div>
+                </div>
+              </div>
+              <div class="col-sm-6 col-xl-3">
+                <div class="card border border-primary-subtle rounded-3 p-3 bg-primary-subtle h-100">
+                  <div class="text-primary-emphasis small fw-bold text-uppercase">Manual UPI Claims</div>
+                  <h4 class="fw-bold text-primary mb-0" id="pay-kpi-manual">0</h4>
+                  <div class="small text-muted">Customer UTR submitted</div>
+                </div>
+              </div>
+              <div class="col-sm-6 col-xl-2">
+                <div class="card border border-danger-subtle rounded-3 p-3 bg-danger-subtle h-100">
+                  <div class="text-danger small fw-bold text-uppercase">Failed</div>
+                  <h4 class="fw-bold text-danger mb-0" id="pay-kpi-failed">0</h4>
+                  <div class="small text-muted">Declined / Incomplete</div>
+                </div>
+              </div>
+              <div class="col-sm-6 col-xl-3">
+                <div class="card border border-secondary-subtle rounded-3 p-3 bg-light h-100">
+                  <div class="text-secondary small fw-bold text-uppercase">Refunds Processed</div>
+                  <h4 class="fw-bold text-secondary mb-0" id="pay-kpi-refunded">0</h4>
+                  <div class="small text-muted">Gateway / Bank reversed</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Filters & Search Toolbar -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
+              <div class="btn-group flex-wrap rounded-pill p-1 bg-light border" role="group" id="payment-status-pills">
+                <button type="button" class="btn btn-sm rounded-pill fw-bold active px-3" data-status="ALL">All</button>
+                <button type="button" class="btn btn-sm rounded-pill fw-bold px-3 text-warning-emphasis" data-status="MANUAL_CLAIMS">
+                  <i class="bi bi-clock-history me-1"></i>Manual Claims <span class="badge bg-warning text-dark ms-1" id="pill-manual-badge">0</span>
+                </button>
+                <button type="button" class="btn btn-sm rounded-pill fw-bold px-3 text-warning" data-status="PENDING">Pending</button>
+                <button type="button" class="btn btn-sm rounded-pill fw-bold px-3 text-success" data-status="PAID">Paid</button>
+                <button type="button" class="btn btn-sm rounded-pill fw-bold px-3 text-primary" data-status="COD">COD</button>
+                <button type="button" class="btn btn-sm rounded-pill fw-bold px-3 text-info-emphasis" data-status="CONFIRMED">Confirmed</button>
+                <button type="button" class="btn btn-sm rounded-pill fw-bold px-3 text-success-emphasis" data-status="DELIVERED">Delivered</button>
+                <button type="button" class="btn btn-sm rounded-pill fw-bold px-3 text-danger" data-status="FAILED">Failed</button>
+                <button type="button" class="btn btn-sm rounded-pill fw-bold px-3 text-secondary" data-status="REFUNDED">Refunded</button>
+              </div>
+              <div class="position-relative" style="max-width: 340px; width: 100%;">
+                <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
+                <input type="text" id="payment-search-input" class="form-control rounded-pill ps-5" placeholder="Search order ID, phone, UTR, txn...">
+              </div>
+            </div>
+
+            <!-- Payments Table -->
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0" id="payments-table">
+                <thead class="table-light text-muted small text-uppercase">
+                  <tr>
+                    <th>Payment & Order</th>
+                    <th>Customer</th>
+                    <th>Amount</th>
+                    <th>Payment Mode</th>
+                    <th>Gateway / Reference / UTR</th>
+                    <th>Payment Status</th>
+                    <th>Order Status</th>
+                    <th>Date / Verified</th>
+                    <th class="text-end">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="payments-table-body">
+                  <tr>
+                    <td colspan="9" class="text-center py-4 text-muted">Loading payments & transaction records...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
         <!-- TAB 5: LOGIN HISTORY -->
         <div class="tab-pane fade" id="tab-security" role="tabpanel">
           <div class="card border-0 shadow-sm rounded-4 p-4 bg-white">
-            <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
               <div>
                 <h5 class="fw-bold text-dark mb-0">Authentication & Security Log (<code>fudwala.login_history</code>)</h5>
-                <small class="text-muted">Real-time audit log of all successful and failed sign-in attempts</small>
+                <small class="text-muted">Real-time audit log of every customer, partner, manager & admin sign-in, registration, Google/Facebook/OTP login, and failed attempt</small>
+              </div>
+              <div class="d-flex flex-wrap gap-2 align-items-center">
+                <select id="security-status-filter" class="form-select form-select-sm rounded-pill" style="width: auto;">
+                  <option value="ALL">All Events</option>
+                  <option value="SUCCESS_ALL">All Successful</option>
+                  <option value="SUCCESS">Password Login</option>
+                  <option value="SUCCESS_REGISTER">New Sign-Up</option>
+                  <option value="SUCCESS_GOOGLE">Google Sign-In</option>
+                  <option value="SUCCESS_FACEBOOK">Facebook Sign-In</option>
+                  <option value="SUCCESS_OTP">Mobile OTP</option>
+                  <option value="FAILED">Failed Password</option>
+                  <option value="LOCKED">Locked Attempts</option>
+                  <option value="UNKNOWN_USER">Unknown Account</option>
+                </select>
+                <div class="position-relative" style="max-width: 240px;">
+                  <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
+                  <input type="text" id="security-search-input" class="form-control form-control-sm rounded-pill ps-5" placeholder="Search name, email, phone, IP...">
+                </div>
+                <button id="refresh-security-btn" type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-semibold">
+                  <i class="bi bi-arrow-repeat me-1"></i>Refresh
+                </button>
               </div>
             </div>
 
@@ -697,13 +825,16 @@
                     <th>Timestamp</th>
                     <th>User / Account</th>
                     <th>Email / Phone</th>
+                    <th>Role</th>
                     <th>IP Address</th>
+                    <th>Device</th>
+                    <th>Method / Details</th>
                     <th>Status</th>
                   </tr>
                 </thead>
                 <tbody id="security-table-body">
                   <tr>
-                    <td colspan="6" class="text-center py-4 text-muted">Loading security logs...</td>
+                    <td colspan="9" class="text-center py-4 text-muted">Loading security logs...</td>
                   </tr>
                 </tbody>
               </table>
@@ -723,6 +854,126 @@
       FoodWala Operations Portal &copy; 2026. Secure Admin Console.
     </div>
   </footer>
+
+  <!-- ================= MODAL: MANUAL UPI VERIFICATION AUDIT ================= -->
+  <div class="modal fade" id="manualVerifyModal" tabindex="-1" aria-labelledby="manualVerifyModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow rounded-4 overflow-hidden">
+        <div class="modal-header bg-warning-subtle text-warning-emphasis border-0 py-3">
+          <h5 class="modal-title fw-bold" id="manualVerifyModalLabel">
+            <i class="bi bi-patch-check-fill text-warning me-2"></i>Verify Manual UPI Payment
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <form id="manual-verify-form">
+          <div class="modal-body p-4">
+            <div class="alert alert-warning py-2 small mb-3">
+              <i class="bi bi-exclamation-triangle-fill me-1"></i>
+              <strong>Audit Policy:</strong> Verify that funds have reached FoodWala's bank account before confirming.
+            </div>
+            <input type="hidden" id="mv-payment-id">
+            <input type="hidden" id="mv-order-id">
+            <div class="row g-2 mb-3 bg-light p-3 rounded-3">
+              <div class="col-6">
+                <small class="text-muted d-block">Order ID</small>
+                <span class="fw-bold text-dark fs-6" id="mv-order-display">-</span>
+              </div>
+              <div class="col-6">
+                <small class="text-muted d-block">Order Total</small>
+                <span class="fw-bold text-success fs-6" id="mv-amount-display">-</span>
+              </div>
+              <div class="col-6 mt-2">
+                <small class="text-muted d-block">Customer Phone</small>
+                <span class="fw-bold text-dark" id="mv-phone-display">-</span>
+              </div>
+              <div class="col-6 mt-2">
+                <small class="text-muted d-block">Claimed UTR</small>
+                <span class="badge bg-white text-dark border font-monospace" id="mv-utr-display">-</span>
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-bold text-muted">Bank Transaction Reference / UTR *</label>
+              <input type="text" id="mv-bank-ref" class="form-control rounded-3" placeholder="e.g. 423512345678 or Bank Ref No." required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-bold text-muted">Bank Account Credited *</label>
+              <select id="mv-bank-name" class="form-select rounded-3" required>
+                <option value="HDFC Bank Current A/c - 502000xxxx1234">HDFC Bank Current A/c (foodwala@upi)</option>
+                <option value="ICICI Bank Current A/c - 001205xxxx5678">ICICI Bank Current A/c</option>
+                <option value="Razorpay Direct Sandbox">Razorpay Direct Settlement</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-bold text-muted">Audit Remarks *</label>
+              <textarea id="mv-remarks" class="form-control rounded-3" rows="2" placeholder="e.g. Verified in HDFC netbanking ledger statement credit" required></textarea>
+            </div>
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="mv-confirm-check" required>
+              <label class="form-check-label small text-muted" for="mv-confirm-check">
+                I solemnly certify that I have verified the credit in FoodWala's bank statement.
+              </label>
+            </div>
+          </div>
+          <div class="modal-footer bg-light border-0 py-3">
+            <button type="button" class="btn btn-secondary rounded-pill px-4 fw-semibold" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" id="mv-submit-btn" class="btn btn-success rounded-pill px-4 fw-bold">
+              <i class="bi bi-check-circle-fill me-1"></i> Verify & Confirm Order
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: PROCESS PAYMENT REFUND ================= -->
+  <div class="modal fade" id="refundModal" tabindex="-1" aria-labelledby="refundModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow rounded-4 overflow-hidden">
+        <div class="modal-header bg-danger-subtle text-danger border-0 py-3">
+          <h5 class="modal-title fw-bold" id="refundModalLabel">
+            <i class="bi bi-arrow-counterclockwise text-danger me-2"></i>Process Payment Refund
+          </h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <form id="refund-form">
+          <div class="modal-body p-4">
+            <input type="hidden" id="rf-payment-id">
+            <div class="row g-2 mb-3 bg-light p-3 rounded-3">
+              <div class="col-6">
+                <small class="text-muted d-block">Order ID</small>
+                <span class="fw-bold text-dark fs-6" id="rf-order-display">-</span>
+              </div>
+              <div class="col-6">
+                <small class="text-muted d-block">Original Amount</small>
+                <span class="fw-bold text-dark fs-6" id="rf-original-amount">-</span>
+              </div>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-bold text-muted">Refund Amount (₹) *</label>
+              <input type="number" step="0.01" id="rf-amount" class="form-control rounded-3" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-bold text-muted">Refund Reason *</label>
+              <select id="rf-reason" class="form-select rounded-3 mb-2" required>
+                <option value="Customer Cancellation">Customer Cancellation within policy</option>
+                <option value="Item Out of Stock">Item Out of Stock at Restaurant</option>
+                <option value="Quality Complaint">Quality / Missing items dispute</option>
+                <option value="Duplicate Payment">Duplicate Payment</option>
+                <option value="Other">Other Reason</option>
+              </select>
+              <textarea id="rf-notes" class="form-control rounded-3" rows="2" placeholder="Audit remarks for refund journal..."></textarea>
+            </div>
+          </div>
+          <div class="modal-footer bg-light border-0 py-3">
+            <button type="button" class="btn btn-secondary rounded-pill px-4 fw-semibold" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" id="rf-submit-btn" class="btn btn-danger rounded-pill px-4 fw-bold">
+              <i class="bi bi-arrow-counterclockwise me-1"></i> Issue Refund
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
 
   <!-- ================= MODAL: ADMIN ORDER DETAILS & STATUS TRANSITIONS ================= -->
   <div class="modal fade" id="adminOrderModal" tabindex="-1" aria-labelledby="adminOrderModalLabel" aria-hidden="true">
@@ -833,13 +1084,13 @@
 
   <!-- Core Scripts -->
   <script src="./assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-  <script src="./js/foodwala-data.js?v=20261102_05"></script>
+  <script src="./js/foodwala-data.js?v=20261215_01"></script>
   <!-- FoodWala Architecture: Config & Adapters -->
-  <script src="./js/config.js?v=20261102_05"></script>
-  <script src="./js/adapters/mockAdapter.js?v=20261102_05"></script>
-  <script src="./js/adapters/liveAdapter.js?v=20261102_05"></script>
-  <script src="./js/api.js?v=20261102_05"></script>
-  <script src="./js/app.js?v=20261102_05"></script>
+  <script src="./js/config.js?v=20261215_01"></script>
+  <script src="./js/adapters/mockAdapter.js?v=20261215_01"></script>
+  <script src="./js/adapters/liveAdapter.js?v=20261215_01"></script>
+  <script src="./js/api.js?v=20261215_01"></script>
+  <script src="./js/app.js?v=20261215_01"></script>
 
   <script>
     let globalUsers = [];
@@ -947,6 +1198,334 @@
         });
       }
 
+      // --- PAYMENT AUDIT & VERIFICATION LOGIC ---
+      let currentPaymentFilter = 'ALL';
+      let globalPayments = [];
+
+      function getAdminAuthToken() {
+        try {
+          return localStorage.getItem('foodwala_auth_token') ||
+            sessionStorage.getItem('foodwala_auth_token') ||
+            localStorage.getItem('foodwala_token') ||
+            sessionStorage.getItem('foodwala_token') ||
+            (window.FoodWalaApi && typeof window.FoodWalaApi.getAuthToken === 'function' ? window.FoodWalaApi.getAuthToken() : '') ||
+            '';
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function getAdminApiBase() {
+        if (window.FOODWALA_CONFIG && window.FOODWALA_CONFIG.API_BASE_URL) {
+          return window.FOODWALA_CONFIG.API_BASE_URL.replace(/\/+$/, '');
+        }
+        return (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : '';
+      }
+
+      async function loadPayments(status = currentPaymentFilter, search = '') {
+        const tbody = document.getElementById('payments-table-body');
+        if (!tbody) return;
+        const apiBase = getAdminApiBase();
+        if ((window.FOODWALA_CONFIG && window.FOODWALA_CONFIG.MODE === 'mock') || !apiBase) {
+          tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted">Payment audit requires live backend connection.</td></tr>';
+          return;
+        }
+        try {
+          const token = getAdminAuthToken();
+          const queryParams = new URLSearchParams();
+          if (status) queryParams.set('status', status);
+          if (search) queryParams.set('search', search);
+
+          const res = await fetch(apiBase + '/api/admin/payments?' + queryParams.toString(), {
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': token ? 'Bearer ' + token : ''
+            }
+          });
+
+          if (res.status === 401 || res.status === 403) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-warning">Admin session expired or unauthorized. Please sign in again.</td></tr>';
+            return;
+          }
+          if (!res.ok) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-danger">Failed to load payments from database (HTTP ' + res.status + ')</td></tr>';
+            return;
+          }
+
+          const data = await res.json();
+          globalPayments = data.payments || [];
+
+          // Update KPI metrics
+          if (data.metrics) {
+            const m = data.metrics;
+            document.getElementById('pay-kpi-total').textContent = '₹' + Math.round(m.totalCollected).toLocaleString();
+            document.getElementById('pay-kpi-paid-count').textContent = m.paidCount + ' verified payments';
+            document.getElementById('pay-kpi-pending').textContent = m.pendingCount;
+            document.getElementById('pay-kpi-manual').textContent = m.manualClaimsCount;
+            document.getElementById('pay-kpi-failed').textContent = m.failedCount;
+            document.getElementById('pay-kpi-refunded').textContent = m.refundedCount;
+            document.getElementById('pill-manual-badge').textContent = m.manualClaimsCount;
+            document.getElementById('tab-payments-badge').textContent = m.totalPayments;
+          }
+
+          renderPaymentsTable(globalPayments);
+        } catch (err) {
+          console.error('[loadPayments Error]:', err);
+          tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-danger">Error connecting to payment service</td></tr>';
+        }
+      }
+
+      function renderPaymentsTable(payments) {
+        const tbody = document.getElementById('payments-table-body');
+        if (!tbody) return;
+
+        if (!payments || payments.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-muted"><i class="bi bi-wallet2 fs-2 d-block mb-2"></i>No payment records found matching this filter</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = payments.map(p => {
+          const isManualClaim = p.gateway_reference === 'Manual UPI Claim';
+          const isPending = p.payment_status === 'PENDING';
+          const isPaid = p.payment_status === 'PAID';
+          const isRefunded = p.payment_status === 'REFUNDED';
+          const isFailed = p.payment_status === 'FAILED';
+
+          let statusBadgeClass = 'bg-secondary';
+          if (isPaid) statusBadgeClass = 'bg-success';
+          else if (isPending) statusBadgeClass = 'bg-warning text-dark';
+          else if (isFailed) statusBadgeClass = 'bg-danger';
+
+          let orderBadgeClass = 'bg-secondary';
+          if (p.order_status === 'CONFIRMED' || p.order_status === 'DELIVERED') orderBadgeClass = 'bg-success';
+          else if (p.order_status === 'PAYMENT_PENDING') orderBadgeClass = 'bg-warning text-dark';
+
+          const createdDate = p.created_at ? new Date(p.created_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '-';
+          const verifiedDate = p.verified_at ? '<small class="d-block text-success"><i class="bi bi-check-circle-fill me-1"></i>' + new Date(p.verified_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) + '</small>' : '';
+
+          const refText = p.gateway_payment_id || p.transaction_reference || p.transaction_id || '-';
+
+          return `
+            <tr>
+              <td>
+                <span class="fw-bold text-dark font-monospace">FW${p.order_id}</span>
+                <small class="d-block text-muted">Pay #${p.payment_id}</small>
+                ${p.ordered_items ? '<small class="d-block text-muted text-truncate" style="max-width: 170px;" title="' + escapeHtml(p.ordered_items) + '"><i class="bi bi-bag me-1"></i>' + escapeHtml(p.ordered_items) + '</small>' : ''}
+              </td>
+              <td>
+                <div class="fw-bold text-dark small">${escapeHtml(p.customer_name || 'Customer')}</div>
+                <small class="text-muted"><i class="bi bi-telephone me-1"></i>${escapeHtml(p.customer_phone || '-')}</small>
+                ${p.delivery_address ? '<small class="d-block text-truncate text-muted" style="max-width: 170px;" title="' + escapeHtml(p.delivery_address) + '"><i class="bi bi-geo-alt me-1"></i>' + escapeHtml(p.delivery_address) + '</small>' : ''}
+              </td>
+              <td>
+                <span class="fw-bold text-dark fs-6">₹${Math.round(p.amount || 0).toLocaleString()}</span>
+              </td>
+              <td>
+                <span class="small fw-semibold">${escapeHtml(p.payment_method || 'Online')}</span>
+                ${isManualClaim ? '<span class="badge bg-warning-subtle text-warning-emphasis border d-block mt-1">Manual Claim</span>' : ''}
+                ${p.screenshot_url ? '<a href="' + escapeHtml(p.screenshot_url) + '" target="_blank" rel="noopener noreferrer" class="badge bg-info-subtle text-info-emphasis border text-decoration-none d-block mt-1"><i class="bi bi-image me-1"></i>Screenshot</a>' : ''}
+              </td>
+              <td>
+                <span class="font-monospace small text-truncate d-inline-block" style="max-width: 160px;" title="${escapeHtml(refText)}">${escapeHtml(refText)}</span>
+                ${p.payment_link_url ? '<a href="' + escapeHtml(p.payment_link_url) + '" target="_blank" rel="noopener noreferrer" class="small d-block text-primary"><i class="bi bi-box-arrow-up-right me-1"></i>Pay Link</a>' : ''}
+              </td>
+              <td>
+                <span class="badge ${statusBadgeClass} rounded-pill px-3 py-1.5 fw-bold">${escapeHtml(p.payment_status)}</span>
+              </td>
+              <td>
+                <span class="badge ${orderBadgeClass} rounded-pill px-2.5 py-1">${escapeHtml(p.order_status || 'PENDING')}</span>
+              </td>
+              <td class="small">
+                <span>${escapeHtml(createdDate)}</span>
+                ${verifiedDate}
+                ${p.admin_verified_by ? '<small class="d-block text-muted" title="' + escapeHtml(p.admin_notes || '') + '"><i class="bi bi-person-check me-1"></i>' + escapeHtml(String(p.admin_verified_by).split('@')[0]) + '</small>' : ''}
+              </td>
+              <td class="text-end">
+                ${isPending ? `
+                  <button class="btn btn-sm btn-success rounded-pill px-3 fw-bold btn-manual-verify shadow-sm"
+                    data-payment-id="${p.payment_id}"
+                    data-order-id="${p.order_id}"
+                    data-amount="${p.amount}"
+                    data-phone="${p.customer_phone || ''}"
+                    data-utr="${p.transaction_reference || ''}">
+                    <i class="bi bi-patch-check-fill me-1"></i>Verify
+                  </button>
+                ` : ''}
+                ${isPaid ? `
+                  <button class="btn btn-sm btn-outline-danger rounded-pill px-2.5 py-1 fw-semibold btn-refund"
+                    data-payment-id="${p.payment_id}"
+                    data-order-id="${p.order_id}"
+                    data-amount="${p.amount}">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Refund
+                  </button>
+                ` : ''}
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        // Attach Verify Listeners
+        tbody.querySelectorAll('.btn-manual-verify').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.getElementById('mv-payment-id').value = btn.dataset.paymentId;
+            document.getElementById('mv-order-id').value = btn.dataset.orderId;
+            document.getElementById('mv-order-display').textContent = 'FW' + btn.dataset.orderId;
+            document.getElementById('mv-amount-display').textContent = '₹' + Math.round(btn.dataset.amount);
+            document.getElementById('mv-phone-display').textContent = btn.dataset.phone || '-';
+            document.getElementById('mv-utr-display').textContent = btn.dataset.utr || 'Not Provided';
+            document.getElementById('mv-bank-ref').value = btn.dataset.utr || '';
+            document.getElementById('mv-confirm-check').checked = false;
+
+            const modal = new bootstrap.Modal(document.getElementById('manualVerifyModal'));
+            modal.show();
+          });
+        });
+
+        // Attach Refund Listeners
+        tbody.querySelectorAll('.btn-refund').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.getElementById('rf-payment-id').value = btn.dataset.paymentId;
+            document.getElementById('rf-order-display').textContent = 'FW' + btn.dataset.orderId;
+            document.getElementById('rf-original-amount').textContent = '₹' + Math.round(btn.dataset.amount);
+            document.getElementById('rf-amount').value = btn.dataset.amount;
+
+            const modal = new bootstrap.Modal(document.getElementById('refundModal'));
+            modal.show();
+          });
+        });
+      }
+
+      // Filter Pill Listeners
+      document.querySelectorAll('#payment-status-pills button').forEach(pill => {
+        pill.addEventListener('click', () => {
+          document.querySelectorAll('#payment-status-pills button').forEach(b => b.classList.remove('active'));
+          pill.classList.add('active');
+          currentPaymentFilter = pill.dataset.status;
+          loadPayments(currentPaymentFilter, document.getElementById('payment-search-input').value.trim());
+        });
+      });
+
+      // Payment Search Listener
+      const paySearch = document.getElementById('payment-search-input');
+      if (paySearch) {
+        paySearch.addEventListener('input', (e) => {
+          loadPayments(currentPaymentFilter, e.target.value.trim());
+        });
+      }
+
+      // Refresh Payments Button
+      const refreshPayBtn = document.getElementById('refresh-payments-btn');
+      if (refreshPayBtn) {
+        refreshPayBtn.addEventListener('click', async () => {
+          refreshPayBtn.disabled = true;
+          refreshPayBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Refreshing...';
+          await loadPayments();
+          refreshPayBtn.disabled = false;
+          refreshPayBtn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i> Refresh Payments';
+          FoodWalaApp.showToast('Payments refreshed successfully!', 'success');
+        });
+      }
+
+      // Manual Verify Form Submit
+      const mvForm = document.getElementById('manual-verify-form');
+      if (mvForm) {
+        mvForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const paymentId = document.getElementById('mv-payment-id').value;
+          const bankRef = document.getElementById('mv-bank-ref').value;
+          const bankName = document.getElementById('mv-bank-name').value;
+          const remarks = document.getElementById('mv-remarks').value;
+          const submitBtn = document.getElementById('mv-submit-btn');
+
+          submitBtn.disabled = true;
+          submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Verifying...';
+
+          try {
+            const token = getAdminAuthToken();
+            const res = await fetch(getAdminApiBase() + '/api/admin/payments/' + paymentId + '/verify-manual', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': token ? 'Bearer ' + token : ''
+              },
+              body: JSON.stringify({
+                bankReference: bankRef + ' (' + bankName + ')',
+                remarks: remarks
+              })
+            });
+
+            const data = await res.json();
+            if (res.ok && data.success) {
+              FoodWalaApp.showToast(data.message, 'success');
+              bootstrap.Modal.getInstance(document.getElementById('manualVerifyModal')).hide();
+              await loadPayments();
+              if (typeof loadAdminData === 'function') loadAdminData();
+            } else {
+              FoodWalaApp.showToast(data.message || data.error || 'Verification failed', 'danger');
+            }
+          } catch (err) {
+            FoodWalaApp.showToast('Network error during verification', 'danger');
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Verify & Confirm Order';
+          }
+        });
+      }
+
+      // Refund Form Submit
+      const rfForm = document.getElementById('refund-form');
+      if (rfForm) {
+        rfForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const paymentId = document.getElementById('rf-payment-id').value;
+          const amount = document.getElementById('rf-amount').value;
+          const reason = document.getElementById('rf-reason').value;
+          const notes = document.getElementById('rf-notes').value;
+          const submitBtn = document.getElementById('rf-submit-btn');
+
+          submitBtn.disabled = true;
+          submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Processing...';
+
+          try {
+            const token = getAdminAuthToken();
+            const res = await fetch(getAdminApiBase() + '/api/admin/payments/' + paymentId + '/refund', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': token ? 'Bearer ' + token : ''
+              },
+              body: JSON.stringify({
+                amount: amount,
+                reason: reason + (notes ? ': ' + notes : '')
+              })
+            });
+
+            const data = await res.json();
+            if (res.ok && data.success) {
+              FoodWalaApp.showToast(data.message, 'success');
+              bootstrap.Modal.getInstance(document.getElementById('refundModal')).hide();
+              await loadPayments();
+              if (typeof loadAdminData === 'function') loadAdminData();
+            } else {
+              FoodWalaApp.showToast(data.message || data.error || 'Refund failed', 'danger');
+            }
+          } catch (err) {
+            FoodWalaApp.showToast('Network error during refund', 'danger');
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="bi bi-arrow-counterclockwise me-1"></i> Issue Refund';
+          }
+        });
+      }
+
+      // Hook tab click to auto-load payments
+      const paymentsTabBtn = document.getElementById('payments-tab');
+      if (paymentsTabBtn) {
+        paymentsTabBtn.addEventListener('shown.bs.tab', () => {
+          loadPayments();
+        });
+      }
+
       // User search
       const userSearch = document.getElementById('user-search-input');
       if (userSearch) {
@@ -985,19 +1564,57 @@
         restSearch.addEventListener('input', () => applyRestaurantFilters());
       }
 
-      // Real-time synchronization: listen for orders placed in any tab or session
+      // Login history search, filter, and refresh
+      const secSearch = document.getElementById('security-search-input');
+      const secFilter = document.getElementById('security-status-filter');
+      const secRefresh = document.getElementById('refresh-security-btn');
+      if (secSearch) {
+        secSearch.addEventListener('input', () => applySecurityFilters());
+      }
+      if (secFilter) {
+        secFilter.addEventListener('change', () => applySecurityFilters());
+      }
+      if (secRefresh) {
+        secRefresh.addEventListener('click', async () => {
+          secRefresh.disabled = true;
+          const orig = secRefresh.innerHTML;
+          secRefresh.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Refreshing...';
+          await loadAdminData();
+          secRefresh.disabled = false;
+          secRefresh.innerHTML = orig;
+          FoodWalaApp.showToast('Login history refreshed!', 'success');
+        });
+      }
+
+      // Real-time synchronization: listen for orders AND customer logins in any tab or session
       window.addEventListener('storage', (e) => {
-        if (e.key === 'foodwala_orders' || e.key === 'foodwala_mock_orders' || e.key === 'foodwala_mock_users' || e.key === 'foodwala_mock_delivery_partners' || e.key === 'foodwala_mock_kitchen_orders' || e.key === 'foodwala_order_placed_ping' || e.key === 'foodwala_order_updated') {
+        if (
+          e.key === 'foodwala_orders' ||
+          e.key === 'foodwala_mock_orders' ||
+          e.key === 'foodwala_mock_users' ||
+          e.key === 'foodwala_mock_login_history' ||
+          e.key === 'foodwala_current_user' ||
+          e.key === 'foodwala_login_event_ping' ||
+          e.key === 'foodwala_mock_delivery_partners' ||
+          e.key === 'foodwala_mock_kitchen_orders' ||
+          e.key === 'foodwala_order_placed_ping' ||
+          e.key === 'foodwala_order_updated'
+        ) {
           scheduleAdminDataLoad(300);
         }
       });
       window.addEventListener('foodwala:orderPlaced', () => scheduleAdminDataLoad(300));
       window.addEventListener('foodwala:orderStatusChanged', () => scheduleAdminDataLoad(300));
       window.addEventListener('foodwala:order-updated', () => scheduleAdminDataLoad(300));
+      window.addEventListener('foodwala:authChanged', () => scheduleAdminDataLoad(300));
       if (typeof BroadcastChannel !== 'undefined') {
         try {
-          const bc = new BroadcastChannel('foodwala_orders_channel');
-          bc.onmessage = () => { scheduleAdminDataLoad(300); };
+          const bcOrders = new BroadcastChannel('foodwala_orders_channel');
+          bcOrders.onmessage = () => { scheduleAdminDataLoad(300); };
+        } catch (e) {}
+        try {
+          const bcAuth = new BroadcastChannel('foodwala_auth_channel');
+          bcAuth.onmessage = () => { scheduleAdminDataLoad(300); };
         } catch (e) {}
       }
 
@@ -1159,12 +1776,26 @@
         document.getElementById('tab-restaurants-badge').textContent = globalRestaurants.length;
         document.getElementById('kpi-restaurants-count').textContent = globalRestaurants.length || 105;
 
+        // Surface admin session expiration clearly instead of silently showing empty tables
+        const authErrRes = [usersRes, ordersRes, historyRes].find(r => r && r.authError);
+        if (authErrRes) {
+          FoodWalaApp.showToast(authErrRes.message || 'Admin session expired. Please sign in again.', 'warning');
+          const secTbody = document.getElementById('security-table-body');
+          if (secTbody) secTbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-warning fw-semibold">Admin authentication required or session expired. Please logout and sign back in.</td></tr>';
+        }
+
         // 5. Security History Render
         globalHistory = historyList;
-        renderSecurityTable(globalHistory);
+        applySecurityFilters();
         document.getElementById('kpi-login-count').textContent = globalHistory.length;
-        const failedCount = globalHistory.filter(h => (h.status || '').toUpperCase() === 'FAILED').length;
-        document.getElementById('kpi-login-sub').textContent = `${failedCount} Failed attempts logged`;
+        const secBadge = document.getElementById('tab-security-badge');
+        if (secBadge) secBadge.textContent = globalHistory.length;
+        const failedCount = globalHistory.filter(h => {
+          const st = String(h.status || '').toUpperCase();
+          return st === 'FAILED' || st === 'LOCKED' || st === 'UNKNOWN_USER';
+        }).length;
+        const successCount = globalHistory.filter(h => String(h.status || '').toUpperCase().startsWith('SUCCESS')).length;
+        document.getElementById('kpi-login-sub').textContent = `${successCount} Success · ${failedCount} Failed/Blocked`;
 
       } catch (err) {
         console.error('[Admin] Error fetching operational data:', err);
@@ -1554,32 +2185,110 @@
       FoodWalaApp.showToast('Failed to update order status.', 'danger');
     }
 
+    function formatUserAgentShort(ua) {
+      if (!ua) return '—';
+      const s = String(ua);
+      let browser = 'Browser';
+      if (/Edg\//i.test(s)) browser = 'Edge';
+      else if (/Chrome\//i.test(s) && !/Chromium/i.test(s)) browser = 'Chrome';
+      else if (/Firefox\//i.test(s)) browser = 'Firefox';
+      else if (/Safari\//i.test(s) && !/Chrome/i.test(s)) browser = 'Safari';
+      else if (/curl/i.test(s)) browser = 'cURL';
+      else if (/node/i.test(s) || /undici/i.test(s)) browser = 'API Client';
+
+      let os = '';
+      if (/Android/i.test(s)) os = 'Android';
+      else if (/iPhone|iPad|iOS/i.test(s)) os = 'iOS';
+      else if (/Windows/i.test(s)) os = 'Windows';
+      else if (/Mac OS/i.test(s)) os = 'macOS';
+      else if (/Linux/i.test(s)) os = 'Linux';
+      return os ? `${browser} / ${os}` : browser;
+    }
+
+    function applySecurityFilters() {
+      const term = (document.getElementById('security-search-input')?.value || '').toLowerCase().trim();
+      const statusFilter = (document.getElementById('security-status-filter')?.value || 'ALL').toUpperCase();
+
+      let filtered = globalHistory || [];
+      if (statusFilter !== 'ALL') {
+        if (statusFilter === 'SUCCESS_ALL') {
+          filtered = filtered.filter(h => String(h.status || '').toUpperCase().startsWith('SUCCESS'));
+        } else {
+          filtered = filtered.filter(h => String(h.status || '').toUpperCase() === statusFilter);
+        }
+      }
+      if (term) {
+        filtered = filtered.filter(h => {
+          const fields = [h.username, h.name, h.email, h.phone, h.identifier, h.role, h.ip_address, h.ipAddress, h.ip, h.details, h.status, h.user_agent];
+          return fields.some(f => f && String(f).toLowerCase().includes(term));
+        });
+      }
+      renderSecurityTable(filtered);
+    }
+
     function renderSecurityTable(history) {
       const tbody = document.getElementById('security-table-body');
+      if (!tbody) return;
       if (!history || history.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No security records logged.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted">No security records logged matching the current filter.</td></tr>';
         return;
       }
 
       tbody.innerHTML = history.map(h => {
         const id = h.id !== undefined ? h.id : '-';
-        const loginTime = h.login_time || h.loginTime || new Date().toISOString();
-        const username = h.username || h.name || 'Unknown';
-        const emailOrPhone = h.email || h.phone || '-';
-        const ipAddress = h.ip_address || h.ipAddress || '127.0.0.1';
-        const status = (h.status || 'SUCCESS').toUpperCase();
-        const isSuccess = status === 'SUCCESS';
-        const badge = isSuccess
-          ? '<span class="badge badge-soft-success px-2 py-1 rounded-pill fw-bold"><i class="bi bi-shield-check me-1"></i>SUCCESS</span>'
-          : '<span class="badge badge-soft-danger px-2 py-1 rounded-pill fw-bold"><i class="bi bi-shield-exclamation me-1"></i>FAILED</span>';
+        const loginTime = h.login_time || h.loginTime || h.timestamp || null;
+        const timeDisplay = loginTime ? new Date(loginTime).toLocaleString('en-IN') : '—';
+        const username = h.username || h.name || h.identifier || 'Unknown';
+        const emailOrPhone = h.email || h.phone || h.identifier || '-';
+        const role = String(h.role || 'unknown').toLowerCase();
+        const ipAddress = h.ip_address || h.ipAddress || h.ip || '127.0.0.1';
+        const uaShort = formatUserAgentShort(h.user_agent || h.userAgent || '');
+        const status = String(h.status || 'SUCCESS').toUpperCase();
+
+        let methodLabel = h.details || 'Password Login';
+        let badge = '<span class="badge badge-soft-success px-2 py-1 rounded-pill fw-bold"><i class="bi bi-shield-check me-1"></i>SUCCESS</span>';
+        if (status === 'SUCCESS_GOOGLE') {
+          methodLabel = h.details || 'Google Sign-In';
+          badge = '<span class="badge badge-soft-success px-2 py-1 rounded-pill fw-bold"><i class="bi bi-google me-1"></i>GOOGLE OK</span>';
+        } else if (status === 'SUCCESS_FACEBOOK') {
+          methodLabel = h.details || 'Facebook Sign-In';
+          badge = '<span class="badge badge-soft-success px-2 py-1 rounded-pill fw-bold"><i class="bi bi-facebook me-1"></i>FACEBOOK OK</span>';
+        } else if (status === 'SUCCESS_OTP') {
+          methodLabel = h.details || 'Mobile OTP Login';
+          badge = '<span class="badge badge-soft-success px-2 py-1 rounded-pill fw-bold"><i class="bi bi-phone-fill me-1"></i>OTP OK</span>';
+        } else if (status === 'SUCCESS_REGISTER') {
+          methodLabel = h.details || 'New Account Sign-Up';
+          badge = '<span class="badge badge-soft-primary px-2 py-1 rounded-pill fw-bold"><i class="bi bi-person-plus-fill me-1"></i>SIGN UP</span>';
+        } else if (status === 'LOCKED') {
+          methodLabel = h.details || 'Account Locked (5 failures)';
+          badge = '<span class="badge badge-soft-warning px-2 py-1 rounded-pill fw-bold"><i class="bi bi-lock-fill me-1"></i>LOCKED</span>';
+        } else if (status === 'UNKNOWN_USER') {
+          methodLabel = h.details || 'Unregistered email/phone';
+          badge = '<span class="badge badge-soft-danger px-2 py-1 rounded-pill fw-bold"><i class="bi bi-person-x-fill me-1"></i>UNKNOWN</span>';
+        } else if (status === 'FAILED') {
+          methodLabel = h.details || 'Incorrect password';
+          badge = '<span class="badge badge-soft-danger px-2 py-1 rounded-pill fw-bold"><i class="bi bi-shield-exclamation me-1"></i>FAILED</span>';
+        } else if (status.startsWith('SUCCESS')) {
+          methodLabel = h.details || 'Password Login';
+          badge = `<span class="badge badge-soft-success px-2 py-1 rounded-pill fw-bold"><i class="bi bi-shield-check me-1"></i>${escapeHtml(status)}</span>`;
+        }
+
+        let roleBadge = '<span class="badge bg-light text-muted border rounded-pill px-2 py-0.5 small">Unknown</span>';
+        if (role === 'admin') roleBadge = '<span class="badge badge-soft-danger rounded-pill px-2 py-0.5 small fw-bold">ADMIN</span>';
+        else if (role === 'customer') roleBadge = '<span class="badge badge-soft-info rounded-pill px-2 py-0.5 small fw-semibold">Customer</span>';
+        else if (role === 'partner' || role === 'delivery_partner') roleBadge = '<span class="badge badge-soft-warning text-dark rounded-pill px-2 py-0.5 small fw-semibold">Partner</span>';
+        else if (role === 'restaurant' || role === 'restaurant_admin' || role === 'manager') roleBadge = '<span class="badge badge-soft-primary rounded-pill px-2 py-0.5 small fw-semibold">Restaurant</span>';
 
         return `
           <tr>
-            <td class="text-muted small">#${id}</td>
-            <td class="small text-dark fw-semibold">${new Date(loginTime).toLocaleString('en-IN')}</td>
+            <td class="text-muted small font-monospace">#${escapeHtml(String(id))}</td>
+            <td class="small text-dark fw-semibold text-nowrap">${escapeHtml(timeDisplay)}</td>
             <td class="fw-bold text-dark">${escapeHtml(username)}</td>
             <td class="small text-muted">${escapeHtml(emailOrPhone)}</td>
+            <td>${roleBadge}</td>
             <td><code class="small text-secondary">${escapeHtml(ipAddress)}</code></td>
+            <td class="small text-muted" title="${escapeHtml(h.user_agent || h.userAgent || '')}">${escapeHtml(uaShort)}</td>
+            <td class="small text-muted">${escapeHtml(methodLabel)}</td>
             <td>${badge}</td>
           </tr>
         `;

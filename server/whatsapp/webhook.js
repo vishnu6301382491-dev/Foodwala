@@ -150,6 +150,8 @@ router.post(['/webhook', '/'], async (req, res) => {
             messageText: messageText.trim(),
             actionId: actionId,
             type: msg.type,
+            image: msg.image || null,
+            mediaId: msg.image?.id || msg.document?.id || null,
             location: msg.location || null,
             context: msg.context || null,
             timestamp: msg.timestamp,
