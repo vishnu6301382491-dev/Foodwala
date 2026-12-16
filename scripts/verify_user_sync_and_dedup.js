@@ -324,7 +324,7 @@ async function main() {
       assert.ok(html.includes('checkBackend(true)'), 'Refresh Data must force re-probe backend');
       assert.ok(html.includes('<th>Joined</th>'), 'Missing Joined column header');
       assert.ok(html.includes('colspan="11"'), 'Expected colspan="11" for Joined column');
-      assert.ok(html.includes('v=20261216_01'), 'Expected bumped version v=20261216_01');
+      assert.ok(/v=20261216_\d+/.test(html), 'Expected bumped version v=20261216_xx');
     });
 
     await check('liveAdapter.js exposes resetUnavailableEndpoints()', async () => {

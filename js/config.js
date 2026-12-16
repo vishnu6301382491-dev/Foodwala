@@ -108,6 +108,10 @@
    * - Does NOT silently switch explicit production mode to mock mode
    */
   async function checkBackend(forceRefresh = false) {
+    // Respect explicit mock/demo mode (?mode=mock, ?demo=true, foodwala_force_mock='true')
+    if (shouldRunMock) {
+      return false;
+    }
     const now = Date.now();
 
     // 1. Check in-memory cache
@@ -170,10 +174,6 @@
         try {
           sessionStorage.setItem('foodwala_backend_health', JSON.stringify(memoryHealthCache));
         } catch (e) {}
-      }
-
-      if (shouldRunMock) {
-        setMode(!isUp);
       }
 
       return isUp;

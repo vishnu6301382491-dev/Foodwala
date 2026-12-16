@@ -18,6 +18,7 @@
     LOGIN_HISTORY: 'foodwala_mock_login_history',
     DELIVERY_PARTNERS: 'foodwala_mock_delivery_partners',
     MOCK_ORDERS: 'foodwala_mock_orders',
+    PAYMENT_OVERRIDES: 'foodwala_mock_payment_overrides',
     MOCK_ADDRESSES: 'foodwala_mock_addresses',
     RESTAURANTS_CACHE: 'foodwala_cache_restaurants_list',
     CATEGORIES_CACHE: 'foodwala_cache_categories_list',
@@ -2867,6 +2868,177 @@
 
     updateOrderStatus: async function (orderId, status) {
       return await this.updateRestaurantOrderStatus(orderId, status);
+    },
+
+    // 21. Admin Payments & UPI Audit (Order-derived sandbox fallback — clearly tagged source: 'mock')
+    getAdminPayments: async function (params = {}) {
+      const statusArg = typeof params === 'string' ? params : (params && params.status ? params.status : 'ALL');
+      const searchArg = typeof params === 'string' ? '' : (params && params.search ? params.search : '');
+      const status = String(statusArg || 'ALL').trim().toUpperCase();
+      const search = String(searchArg || '').trim().toLowerCase();
+
+      const ordersRes = await this.getAdminOrders();
+      const orders = (ordersRes && Array.isArray(ordersRes.orders)) ? ordersRes.orders : [];
+      const overrides = getLocal(STORAGE_KEYS.PAYMENT_OVERRIDES, {}) || {};
+
+      const allPayments = orders.map((o, idx) => {
+        const cleanOrderId = String(o.order_id || o.orderId || o.id || (idx + 1)).replace(/^#?FW-?/i, '').trim();
+        const paymentId = cleanOrderId || String(idx + 1);
+        const ov = overrides[paymentId] || overrides[String(o.order_id)] || {};
+        const method = o.payment_mode || o.paymentMode || o.paymentMethod || 'Razorpay';
+        const isManualClaim = Boolean(ov.gateway_reference === 'Manual UPI Claim' || o.gateway_reference === 'Manual UPI Claim' || /manual\s*upi/i.test(String(method)));
+        const rawPayStatus = String(ov.payment_status || o.payment_status || o.paymentStatus || (String(o.status || '').toUpperCase() === 'PAYMENT_PENDING' ? 'PENDING' : 'PAID')).toUpperCase();
+        const rawOrderStatus = String(ov.order_status || o.status || o.orderStatus || 'PLACED').toUpperCase();
+        const itemsSummary = Array.isArray(o.items) && o.items.length > 0
+          ? o.items.map(it => `${it.name || it.itemName || it.item_name || 'Item'} × ${it.quantity || it.qty || 1}`).join(', ')
+          : '';
+        const defaultRef = o.transaction_reference || o.transactionId || o.razorpay_payment_id || (isManualClaim ? 'UTR-PENDING' : `TXN-FW${cleanOrderId}`);
+
+        return {
+          payment_id: paymentId,
+          order_id: cleanOrderId,
+          transaction_id: ov.transaction_id || defaultRef,
+          amount: Number(o.total_amount ?? o.totalAmount ?? o.grandTotal ?? o.total ?? 0),
+          currency: 'INR',
+          payment_method: method,
+          payment_status: rawPayStatus,
+          gateway_reference: ov.gateway_reference || (isManualClaim ? 'Manual UPI Claim' : (method.toUpperCase().includes('COD') || /cash on delivery/i.test(method) ? 'Cash on Delivery' : 'Sandbox Order Record')),
+          transaction_reference: ov.transaction_reference || defaultRef,
+          gateway_payment_id: ov.gateway_payment_id || o.gateway_payment_id || o.razorpay_payment_id || '',
+          razorpay_payment_id: ov.razorpay_payment_id || o.razorpay_payment_id || '',
+          payment_link_url: o.payment_link_url || null,
+          screenshot_url: o.screenshot_url || null,
+          order_status: rawOrderStatus,
+          customer_name: o.customer_name || o.customerName || 'Customer',
+          customer_phone: o.customer_phone || o.customerPhone || '-',
+          customer_email: o.customer_email || o.customerEmail || '',
+          delivery_address: o.delivery_address || o.deliveryAddress || 'Bengaluru',
+          ordered_items: itemsSummary,
+          created_at: o.order_date || o.orderDate || o.createdAt || new Date().toISOString(),
+          verified_at: ov.verified_at || null,
+          admin_verified_by: ov.admin_verified_by || null,
+          admin_notes: ov.admin_notes || null
+        };
+      });
+
+      const metrics = {
+        totalCollected: allPayments.reduce((acc, p) => acc + (p.payment_status === 'PAID' ? (Number(p.amount) || 0) : 0), 0),
+        paidCount: allPayments.filter(p => p.payment_status === 'PAID').length,
+        pendingCount: allPayments.filter(p => p.payment_status === 'PENDING').length,
+        failedCount: allPayments.filter(p => p.payment_status === 'FAILED').length,
+        manualClaimsCount: allPayments.filter(p => p.gateway_reference === 'Manual UPI Claim' && p.payment_status === 'PENDING').length,
+        refundedCount: allPayments.filter(p => p.payment_status === 'REFUNDED').length,
+        totalPayments: allPayments.length
+      };
+
+      let filtered = allPayments;
+      if (status && status !== 'ALL') {
+        if (status === 'MANUAL_CLAIMS') {
+          filtered = filtered.filter(p => p.gateway_reference === 'Manual UPI Claim' && p.payment_status === 'PENDING');
+        } else if (status === 'COD') {
+          filtered = filtered.filter(p => /cash on delivery|\bcod\b/i.test(String(p.payment_method || '')));
+        } else if (status === 'CONFIRMED') {
+          filtered = filtered.filter(p => p.order_status === 'CONFIRMED');
+        } else if (status === 'DELIVERED') {
+          filtered = filtered.filter(p => p.order_status === 'DELIVERED');
+        } else {
+          filtered = filtered.filter(p => p.payment_status === status);
+        }
+      }
+
+      if (search) {
+        filtered = filtered.filter(p =>
+          String(p.order_id || '').toLowerCase().includes(search) ||
+          String(p.payment_id || '').toLowerCase().includes(search) ||
+          String(p.customer_name || '').toLowerCase().includes(search) ||
+          String(p.customer_phone || '').toLowerCase().includes(search) ||
+          String(p.transaction_reference || '').toLowerCase().includes(search) ||
+          String(p.gateway_payment_id || '').toLowerCase().includes(search)
+        );
+      }
+
+      return {
+        success: true,
+        source: 'mock',
+        payments: filtered,
+        metrics
+      };
+    },
+
+    verifyManualPayment: async function (paymentId, payload = {}) {
+      const cleanId = String(paymentId || '').replace(/^#?FW-?/i, '').trim();
+      if (!cleanId) return { success: false, message: 'Invalid payment ID.' };
+      const overrides = getLocal(STORAGE_KEYS.PAYMENT_OVERRIDES, {}) || {};
+      const currentUser = getLocal(STORAGE_KEYS.CURRENT_USER, null);
+      const nowIso = new Date().toISOString();
+      overrides[cleanId] = {
+        ...(overrides[cleanId] || {}),
+        payment_status: 'PAID',
+        order_status: 'CONFIRMED',
+        transaction_reference: payload.bankReference || (overrides[cleanId] && overrides[cleanId].transaction_reference) || `UTR-VERIFIED-${cleanId}`,
+        admin_notes: payload.remarks || 'Manually verified in Sandbox view',
+        admin_verified_by: (currentUser && (currentUser.email || currentUser.name)) || 'admin',
+        verified_at: nowIso
+      };
+      setLocal(STORAGE_KEYS.PAYMENT_OVERRIDES, overrides);
+
+      const orders = getLocal(STORAGE_KEYS.MOCK_ORDERS, []);
+      if (Array.isArray(orders)) {
+        let changed = false;
+        const nextOrders = orders.map(o => {
+          const oid = String(o.order_id || o.orderId || o.id || '').replace(/^#?FW-?/i, '').trim();
+          if (oid === cleanId) {
+            changed = true;
+            return { ...o, payment_status: 'PAID', paymentStatus: 'PAID', status: 'CONFIRMED', orderStatus: 'CONFIRMED' };
+          }
+          return o;
+        });
+        if (changed) setLocal(STORAGE_KEYS.MOCK_ORDERS, nextOrders);
+      }
+
+      setLocal('foodwala_order_updated', Date.now());
+      return {
+        success: true,
+        source: 'mock',
+        message: `Sandbox: Payment #${cleanId} marked verified & order confirmed locally.`
+      };
+    },
+
+    refundPayment: async function (paymentId, payload = {}) {
+      const cleanId = String(paymentId || '').replace(/^#?FW-?/i, '').trim();
+      if (!cleanId) return { success: false, message: 'Invalid payment ID.' };
+      const overrides = getLocal(STORAGE_KEYS.PAYMENT_OVERRIDES, {}) || {};
+      const currentUser = getLocal(STORAGE_KEYS.CURRENT_USER, null);
+      const nowIso = new Date().toISOString();
+      overrides[cleanId] = {
+        ...(overrides[cleanId] || {}),
+        payment_status: 'REFUNDED',
+        admin_notes: payload.reason || 'Refunded in Sandbox view',
+        admin_verified_by: (currentUser && (currentUser.email || currentUser.name)) || 'admin',
+        verified_at: nowIso
+      };
+      setLocal(STORAGE_KEYS.PAYMENT_OVERRIDES, overrides);
+
+      const orders = getLocal(STORAGE_KEYS.MOCK_ORDERS, []);
+      if (Array.isArray(orders)) {
+        let changed = false;
+        const nextOrders = orders.map(o => {
+          const oid = String(o.order_id || o.orderId || o.id || '').replace(/^#?FW-?/i, '').trim();
+          if (oid === cleanId) {
+            changed = true;
+            return { ...o, payment_status: 'REFUNDED', paymentStatus: 'REFUNDED' };
+          }
+          return o;
+        });
+        if (changed) setLocal(STORAGE_KEYS.MOCK_ORDERS, nextOrders);
+      }
+
+      setLocal('foodwala_order_updated', Date.now());
+      return {
+        success: true,
+        source: 'mock',
+        message: `Sandbox: Payment #${cleanId} marked refunded locally.`
+      };
     }
   };
 

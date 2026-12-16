@@ -22,7 +22,7 @@ class MediaService {
    * @returns {Promise<string|null>} Relative web URL e.g. /uploads/screenshots/...
    */
   async downloadMedia(mediaId, targetFilename) {
-    const token = process.env.WHATSAPP_TOKEN;
+    const token = process.env.WHATSAPP_ACCESS_TOKEN || process.env.META_ACCESS_TOKEN || process.env.WHATSAPP_TOKEN;
     if (!token || !mediaId) {
       console.warn('[MediaService] Token or MediaId missing. Cannot download media.');
       return null;

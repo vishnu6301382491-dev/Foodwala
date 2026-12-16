@@ -11,7 +11,7 @@
   <!-- Bootstrap Icons -->
   <link rel="stylesheet" href="./assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
   <!-- Custom CSS -->
-  <link rel="stylesheet" href="./css/style.css?v=20261102_05">
+  <link rel="stylesheet" href="./css/style.css?v=20261216_02">
   <link rel="stylesheet" href="./css/ui.css">
   <link rel="stylesheet" href="./css/animations-3d.css">
   <style>
@@ -213,6 +213,81 @@
       color: #0f172a !important;
     }
 
+    /* Single-row Admin Tab Bar on desktop (horizontal scroll fallback on small viewports) */
+    #adminTabs {
+      display: flex;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      gap: 0.25rem;
+      scrollbar-width: thin;
+    }
+    #adminTabs .nav-item {
+      flex: 0 0 auto;
+    }
+    #adminTabs .nav-link {
+      padding: 0.5rem 0.9rem;
+      font-size: 0.875rem;
+      white-space: nowrap;
+    }
+
+    /* Payment Status Filter Pills — override bare .btn coral background in style.css */
+    #payment-status-pills {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+      border-radius: 1rem !important;
+    }
+    #payment-status-pills .btn {
+      background: transparent !important;
+      background-color: transparent !important;
+      border: 1px solid transparent !important;
+      box-shadow: none !important;
+      transform: none !important;
+      color: #334155 !important;
+    }
+    #payment-status-pills .btn:hover {
+      background-color: rgba(15, 23, 42, 0.08) !important;
+    }
+    #payment-status-pills .btn.active {
+      background-color: #0f172a !important;
+      border-color: #0f172a !important;
+      color: #ffffff !important;
+    }
+    #payment-status-pills .btn[data-status="MANUAL_CLAIMS"] { color: #b45309 !important; }
+    #payment-status-pills .btn[data-status="PENDING"] { color: #a16207 !important; }
+    #payment-status-pills .btn[data-status="PAID"] { color: #15803d !important; }
+    #payment-status-pills .btn[data-status="COD"] { color: #1d4ed8 !important; }
+    #payment-status-pills .btn[data-status="CONFIRMED"] { color: #0e7490 !important; }
+    #payment-status-pills .btn[data-status="DELIVERED"] { color: #047857 !important; }
+    #payment-status-pills .btn[data-status="FAILED"] { color: #b91c1c !important; }
+    #payment-status-pills .btn[data-status="REFUNDED"] { color: #475569 !important; }
+
+    [data-bs-theme="dark"] #payment-status-pills {
+      background-color: #161d24 !important;
+      border-color: #34404a !important;
+    }
+    [data-bs-theme="dark"] #payment-status-pills .btn {
+      background: transparent !important;
+      background-color: transparent !important;
+      color: #e2e8f0 !important;
+    }
+    [data-bs-theme="dark"] #payment-status-pills .btn:hover {
+      background-color: rgba(255, 255, 255, 0.08) !important;
+    }
+    [data-bs-theme="dark"] #payment-status-pills .btn[data-status="MANUAL_CLAIMS"] { color: #fbbf24 !important; }
+    [data-bs-theme="dark"] #payment-status-pills .btn[data-status="PENDING"] { color: #fcd34d !important; }
+    [data-bs-theme="dark"] #payment-status-pills .btn[data-status="PAID"] { color: #4ade80 !important; }
+    [data-bs-theme="dark"] #payment-status-pills .btn[data-status="COD"] { color: #60a5fa !important; }
+    [data-bs-theme="dark"] #payment-status-pills .btn[data-status="CONFIRMED"] { color: #38bdf8 !important; }
+    [data-bs-theme="dark"] #payment-status-pills .btn[data-status="DELIVERED"] { color: #34d399 !important; }
+    [data-bs-theme="dark"] #payment-status-pills .btn[data-status="FAILED"] { color: #f87171 !important; }
+    [data-bs-theme="dark"] #payment-status-pills .btn[data-status="REFUNDED"] { color: #cbd5e1 !important; }
+    [data-bs-theme="dark"] #payment-status-pills .btn.active {
+      background-color: #2563eb !important;
+      border-color: #3b82f6 !important;
+      color: #ffffff !important;
+    }
+
   </style>
   <script src="./js/theme.js"></script>
 </head>
@@ -411,33 +486,33 @@
       <!-- Navigation Tabs -->
       <ul class="nav nav-pills mb-4 bg-white p-2 rounded-4 shadow-sm" id="adminTabs" role="tablist">
         <li class="nav-item" role="presentation">
-          <button class="nav-link active rounded-pill fw-bold px-4" id="users-tab" data-bs-toggle="pill" data-bs-target="#tab-users" type="button" role="tab">
-            <i class="bi bi-person-lines-fill me-2"></i>Users (<span id="tab-users-badge">0</span>)
+          <button class="nav-link active rounded-pill fw-bold" id="users-tab" data-bs-toggle="pill" data-bs-target="#tab-users" type="button" role="tab">
+            <i class="bi bi-person-lines-fill me-1"></i>Users (<span id="tab-users-badge">0</span>)
           </button>
         </li>
         <li class="nav-item" role="presentation">
-          <button class="nav-link rounded-pill fw-bold px-4" id="orders-tab" data-bs-toggle="pill" data-bs-target="#tab-orders" type="button" role="tab">
-            <i class="bi bi-receipt me-2"></i>Orders (<span id="tab-orders-badge">0</span>)
+          <button class="nav-link rounded-pill fw-bold" id="orders-tab" data-bs-toggle="pill" data-bs-target="#tab-orders" type="button" role="tab">
+            <i class="bi bi-receipt me-1"></i>Orders (<span id="tab-orders-badge">0</span>)
           </button>
         </li>
         <li class="nav-item" role="presentation">
-          <button class="nav-link rounded-pill fw-bold px-4" id="partners-tab" data-bs-toggle="pill" data-bs-target="#tab-partners" type="button" role="tab">
-            <i class="bi bi-bicycle me-2"></i>Delivery Fleet (<span id="tab-partners-badge">0</span>)
+          <button class="nav-link rounded-pill fw-bold" id="partners-tab" data-bs-toggle="pill" data-bs-target="#tab-partners" type="button" role="tab">
+            <i class="bi bi-bicycle me-1"></i>Delivery Fleet (<span id="tab-partners-badge">0</span>)
           </button>
         </li>
         <li class="nav-item" role="presentation">
-          <button class="nav-link rounded-pill fw-bold px-4" id="restaurants-tab" data-bs-toggle="pill" data-bs-target="#tab-restaurants" type="button" role="tab">
-            <i class="bi bi-shop me-2"></i>Restaurants (<span id="tab-restaurants-badge">105</span>)
+          <button class="nav-link rounded-pill fw-bold" id="restaurants-tab" data-bs-toggle="pill" data-bs-target="#tab-restaurants" type="button" role="tab">
+            <i class="bi bi-shop me-1"></i>Restaurants (<span id="tab-restaurants-badge">105</span>)
           </button>
         </li>
         <li class="nav-item" role="presentation">
-          <button class="nav-link rounded-pill fw-bold px-4" id="security-tab" data-bs-toggle="pill" data-bs-target="#tab-security" type="button" role="tab">
-            <i class="bi bi-shield-shaded me-2"></i>Login History Log (<span id="tab-security-badge">0</span>)
+          <button class="nav-link rounded-pill fw-bold" id="security-tab" data-bs-toggle="pill" data-bs-target="#tab-security" type="button" role="tab">
+            <i class="bi bi-shield-shaded me-1"></i>Login History (<span id="tab-security-badge">0</span>)
           </button>
         </li>
         <li class="nav-item" role="presentation">
-          <button class="nav-link rounded-pill fw-bold px-4" id="payments-tab" data-bs-toggle="pill" data-bs-target="#tab-payments" type="button" role="tab">
-            <i class="bi bi-credit-card-2-front-fill me-2"></i>Payments & UPI Audit (<span id="tab-payments-badge">0</span>)
+          <button class="nav-link rounded-pill fw-bold" id="payments-tab" data-bs-toggle="pill" data-bs-target="#tab-payments" type="button" role="tab">
+            <i class="bi bi-credit-card-2-front-fill me-1"></i>Payments & UPI (<span id="tab-payments-badge">0</span>)
           </button>
         </li>
       </ul>
@@ -699,6 +774,11 @@
                   <i class="bi bi-arrow-repeat me-1"></i> Refresh Payments
                 </button>
               </div>
+            </div>
+
+            <div id="payments-sandbox-banner" class="alert alert-warning py-2 px-3 small rounded-3 d-none mb-3 d-flex align-items-center gap-2" role="status">
+              <i class="bi bi-database-exclamation flex-shrink-0"></i>
+              <span><strong>Sandbox / Order-Derived View:</strong> Live payment database (<code>/api/admin/payments</code>) is unavailable, so records below are derived from local order history and sandbox overrides.</span>
             </div>
 
             <!-- Payment Summary KPI Cards -->
@@ -1085,13 +1165,13 @@
 
   <!-- Core Scripts -->
   <script src="./assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-  <script src="./js/foodwala-data.js?v=20261216_01"></script>
+  <script src="./js/foodwala-data.js?v=20261216_02"></script>
   <!-- FoodWala Architecture: Config & Adapters -->
-  <script src="./js/config.js?v=20261216_01"></script>
-  <script src="./js/adapters/mockAdapter.js?v=20261216_01"></script>
-  <script src="./js/adapters/liveAdapter.js?v=20261216_01"></script>
-  <script src="./js/api.js?v=20261216_01"></script>
-  <script src="./js/app.js?v=20261216_01"></script>
+  <script src="./js/config.js?v=20261216_02"></script>
+  <script src="./js/adapters/mockAdapter.js?v=20261216_02"></script>
+  <script src="./js/adapters/liveAdapter.js?v=20261216_02"></script>
+  <script src="./js/api.js?v=20261216_02"></script>
+  <script src="./js/app.js?v=20261216_02"></script>
 
   <script>
     let globalUsers = [];
@@ -1210,77 +1290,61 @@
       // --- PAYMENT AUDIT & VERIFICATION LOGIC ---
       let currentPaymentFilter = 'ALL';
       let globalPayments = [];
+      let paymentSearchTimer = null;
 
-      function getAdminAuthToken() {
-        try {
-          return localStorage.getItem('foodwala_auth_token') ||
-            sessionStorage.getItem('foodwala_auth_token') ||
-            localStorage.getItem('foodwala_token') ||
-            sessionStorage.getItem('foodwala_token') ||
-            (window.FoodWalaApi && typeof window.FoodWalaApi.getAuthToken === 'function' ? window.FoodWalaApi.getAuthToken() : '') ||
-            '';
-        } catch (e) {
-          return '';
+      function applyPaymentsPayload(data) {
+        if (!data) return;
+        const banner = document.getElementById('payments-sandbox-banner');
+        if (banner) {
+          if (data.source === 'mock') banner.classList.remove('d-none');
+          else banner.classList.add('d-none');
         }
-      }
-
-      function getAdminApiBase() {
-        if (window.FOODWALA_CONFIG && window.FOODWALA_CONFIG.API_BASE_URL) {
-          return window.FOODWALA_CONFIG.API_BASE_URL.replace(/\/+$/, '');
+        globalPayments = Array.isArray(data.payments) ? data.payments : [];
+        if (data.metrics) {
+          const m = data.metrics;
+          document.getElementById('pay-kpi-total').textContent = '₹' + Math.round(m.totalCollected || 0).toLocaleString('en-IN');
+          document.getElementById('pay-kpi-paid-count').textContent = (m.paidCount || 0) + ' verified payments';
+          document.getElementById('pay-kpi-pending').textContent = m.pendingCount || 0;
+          document.getElementById('pay-kpi-manual').textContent = m.manualClaimsCount || 0;
+          document.getElementById('pay-kpi-failed').textContent = m.failedCount || 0;
+          document.getElementById('pay-kpi-refunded').textContent = m.refundedCount || 0;
+          document.getElementById('pill-manual-badge').textContent = m.manualClaimsCount || 0;
+          document.getElementById('tab-payments-badge').textContent = m.totalPayments !== undefined ? m.totalPayments : globalPayments.length;
+        } else {
+          document.getElementById('tab-payments-badge').textContent = globalPayments.length;
         }
-        return (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : '';
+        renderPaymentsTable(globalPayments);
       }
+      window.refreshPaymentsSnapshot = (data) => {
+        const searchVal = (document.getElementById('payment-search-input')?.value || '').trim();
+        if (currentPaymentFilter === 'ALL' && !searchVal) {
+          applyPaymentsPayload(data);
+        } else {
+          loadPayments(currentPaymentFilter, searchVal);
+        }
+      };
 
       async function loadPayments(status = currentPaymentFilter, search = '') {
         const tbody = document.getElementById('payments-table-body');
-        if (!tbody) return;
-        const apiBase = getAdminApiBase();
-        if ((window.FOODWALA_CONFIG && window.FOODWALA_CONFIG.MODE === 'mock') || !apiBase) {
-          tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-muted">Payment audit requires live backend connection.</td></tr>';
-          return;
-        }
+        if (!tbody) return null;
         try {
-          const token = getAdminAuthToken();
-          const queryParams = new URLSearchParams();
-          if (status) queryParams.set('status', status);
-          if (search) queryParams.set('search', search);
-
-          const res = await fetch(apiBase + '/api/admin/payments?' + queryParams.toString(), {
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': token ? 'Bearer ' + token : ''
-            }
-          });
-
-          if (res.status === 401 || res.status === 403) {
-            tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-warning">Admin session expired or unauthorized. Please sign in again.</td></tr>';
-            return;
+          const data = await FoodWalaApi.getAdminPayments({ status, search });
+          if (data && data.authError) {
+            const banner = document.getElementById('payments-sandbox-banner');
+            if (banner) banner.classList.add('d-none');
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-warning fw-semibold">Admin session expired or unauthorized. Please sign in again.</td></tr>';
+            return data;
           }
-          if (!res.ok) {
-            tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-danger">Failed to load payments from database (HTTP ' + res.status + ')</td></tr>';
-            return;
+          if (!data || !data.success) {
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-danger">' + escapeHtml((data && data.message) || 'Failed to load payments.') + '</td></tr>';
+            return data;
           }
-
-          const data = await res.json();
-          globalPayments = data.payments || [];
-
-          // Update KPI metrics
-          if (data.metrics) {
-            const m = data.metrics;
-            document.getElementById('pay-kpi-total').textContent = '₹' + Math.round(m.totalCollected).toLocaleString();
-            document.getElementById('pay-kpi-paid-count').textContent = m.paidCount + ' verified payments';
-            document.getElementById('pay-kpi-pending').textContent = m.pendingCount;
-            document.getElementById('pay-kpi-manual').textContent = m.manualClaimsCount;
-            document.getElementById('pay-kpi-failed').textContent = m.failedCount;
-            document.getElementById('pay-kpi-refunded').textContent = m.refundedCount;
-            document.getElementById('pill-manual-badge').textContent = m.manualClaimsCount;
-            document.getElementById('tab-payments-badge').textContent = m.totalPayments;
-          }
-
-          renderPaymentsTable(globalPayments);
+          applyPaymentsPayload(data);
+          return data;
         } catch (err) {
           console.error('[loadPayments Error]:', err);
           tbody.innerHTML = '<tr><td colspan="9" class="text-center py-4 text-danger">Error connecting to payment service</td></tr>';
+          return { success: false, message: err.message };
         }
       }
 
@@ -1327,7 +1391,7 @@
                 ${p.delivery_address ? '<small class="d-block text-truncate text-muted" style="max-width: 170px;" title="' + escapeHtml(p.delivery_address) + '"><i class="bi bi-geo-alt me-1"></i>' + escapeHtml(p.delivery_address) + '</small>' : ''}
               </td>
               <td>
-                <span class="fw-bold text-dark fs-6">₹${Math.round(p.amount || 0).toLocaleString()}</span>
+                <span class="fw-bold text-dark fs-6">₹${Math.round(p.amount || 0).toLocaleString('en-IN')}</span>
               </td>
               <td>
                 <span class="small fw-semibold">${escapeHtml(p.payment_method || 'Online')}</span>
@@ -1414,11 +1478,15 @@
         });
       });
 
-      // Payment Search Listener
+      // Payment Search Listener (debounced)
       const paySearch = document.getElementById('payment-search-input');
       if (paySearch) {
         paySearch.addEventListener('input', (e) => {
-          loadPayments(currentPaymentFilter, e.target.value.trim());
+          const val = e.target.value.trim();
+          if (paymentSearchTimer) clearTimeout(paymentSearchTimer);
+          paymentSearchTimer = setTimeout(() => {
+            loadPayments(currentPaymentFilter, val);
+          }, 150);
         });
       }
 
@@ -1428,10 +1496,21 @@
         refreshPayBtn.addEventListener('click', async () => {
           refreshPayBtn.disabled = true;
           refreshPayBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Refreshing...';
-          await loadPayments();
+          try {
+            if (window.FoodWalaAdapters && window.FoodWalaAdapters.live && typeof window.FoodWalaAdapters.live.resetUnavailableEndpoints === 'function') {
+              window.FoodWalaAdapters.live.resetUnavailableEndpoints();
+            }
+          } catch (e) {}
+          const result = await loadPayments();
           refreshPayBtn.disabled = false;
           refreshPayBtn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i> Refresh Payments';
-          FoodWalaApp.showToast('Payments refreshed successfully!', 'success');
+          if (result && result.authError) {
+            FoodWalaApp.showToast(result.message || 'Admin session expired.', 'warning');
+          } else if (result && result.success) {
+            FoodWalaApp.showToast(result.source === 'mock' ? 'Payments refreshed (order-derived sandbox view).' : 'Payments refreshed successfully!', result.source === 'mock' ? 'warning' : 'success');
+          } else {
+            FoodWalaApp.showToast((result && result.message) || 'Failed to refresh payments.', 'danger');
+          }
         });
       }
 
@@ -1450,27 +1529,17 @@
           submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Verifying...';
 
           try {
-            const token = getAdminAuthToken();
-            const res = await fetch(getAdminApiBase() + '/api/admin/payments/' + paymentId + '/verify-manual', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': token ? 'Bearer ' + token : ''
-              },
-              body: JSON.stringify({
-                bankReference: bankRef + ' (' + bankName + ')',
-                remarks: remarks
-              })
+            const data = await FoodWalaApi.verifyManualPayment(paymentId, {
+              bankReference: bankRef + ' (' + bankName + ')',
+              remarks: remarks
             });
-
-            const data = await res.json();
-            if (res.ok && data.success) {
-              FoodWalaApp.showToast(data.message, 'success');
+            if (data && data.success) {
+              FoodWalaApp.showToast(data.message || 'Payment verified!', 'success');
               bootstrap.Modal.getInstance(document.getElementById('manualVerifyModal')).hide();
               await loadPayments();
               if (typeof loadAdminData === 'function') loadAdminData();
             } else {
-              FoodWalaApp.showToast(data.message || data.error || 'Verification failed', 'danger');
+              FoodWalaApp.showToast((data && (data.message || data.error)) || 'Verification failed', 'danger');
             }
           } catch (err) {
             FoodWalaApp.showToast('Network error during verification', 'danger');
@@ -1496,27 +1565,17 @@
           submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Processing...';
 
           try {
-            const token = getAdminAuthToken();
-            const res = await fetch(getAdminApiBase() + '/api/admin/payments/' + paymentId + '/refund', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Authorization': token ? 'Bearer ' + token : ''
-              },
-              body: JSON.stringify({
-                amount: amount,
-                reason: reason + (notes ? ': ' + notes : '')
-              })
+            const data = await FoodWalaApi.refundPayment(paymentId, {
+              amount: amount,
+              reason: reason + (notes ? ': ' + notes : '')
             });
-
-            const data = await res.json();
-            if (res.ok && data.success) {
-              FoodWalaApp.showToast(data.message, 'success');
+            if (data && data.success) {
+              FoodWalaApp.showToast(data.message || 'Refund processed!', 'success');
               bootstrap.Modal.getInstance(document.getElementById('refundModal')).hide();
               await loadPayments();
               if (typeof loadAdminData === 'function') loadAdminData();
             } else {
-              FoodWalaApp.showToast(data.message || data.error || 'Refund failed', 'danger');
+              FoodWalaApp.showToast((data && (data.message || data.error)) || 'Refund failed', 'danger');
             }
           } catch (err) {
             FoodWalaApp.showToast('Network error during refund', 'danger');
@@ -1702,12 +1761,13 @@
       isLoadingAdminData = true;
       updateDbHealthBadge();
       try {
-        const [usersRes, ordersRes, historyRes, restRes, partnersRes] = await Promise.all([
+        const [usersRes, ordersRes, historyRes, restRes, partnersRes, paymentsRes] = await Promise.all([
           FoodWalaApi.getAdminUsers(),
           FoodWalaApi.getAdminOrders(),
           FoodWalaApi.getAdminLoginHistory(),
           (FoodWalaApi.getAdminRestaurants ? FoodWalaApi.getAdminRestaurants() : FoodWalaApi.getRestaurants({ limit: 120 })),
-          (FoodWalaApi.getAdminDeliveryPartners ? FoodWalaApi.getAdminDeliveryPartners() : { success: true, partners: [] })
+          (FoodWalaApi.getAdminDeliveryPartners ? FoodWalaApi.getAdminDeliveryPartners() : { success: true, partners: [] }),
+          (FoodWalaApi.getAdminPayments ? FoodWalaApi.getAdminPayments({ status: 'ALL' }) : { success: false, payments: [] })
         ]);
 
         let usersList = [];
@@ -1846,6 +1906,24 @@
         }).length;
         const successCount = globalHistory.filter(h => String(h.status || '').toUpperCase().startsWith('SUCCESS')).length;
         document.getElementById('kpi-login-sub').textContent = `${successCount} Success · ${failedCount} Failed/Blocked`;
+
+        // 6. Payments Badge & Initial KPIs
+        if (paymentsRes && paymentsRes.success) {
+          const pm = paymentsRes.metrics || {};
+          const pBadge = document.getElementById('tab-payments-badge');
+          if (pBadge) pBadge.textContent = pm.totalPayments !== undefined ? pm.totalPayments : (Array.isArray(paymentsRes.payments) ? paymentsRes.payments.length : 0);
+          const pManualPill = document.getElementById('pill-manual-badge');
+          if (pManualPill && pm.manualClaimsCount !== undefined) pManualPill.textContent = pm.manualClaimsCount;
+          const pBanner = document.getElementById('payments-sandbox-banner');
+          if (pBanner) {
+            if (paymentsRes.source === 'mock') pBanner.classList.remove('d-none');
+            else pBanner.classList.add('d-none');
+          }
+          const payTabPane = document.getElementById('tab-payments');
+          if (payTabPane && payTabPane.classList.contains('active') && typeof window.refreshPaymentsSnapshot === 'function') {
+            window.refreshPaymentsSnapshot(paymentsRes);
+          }
+        }
 
       } catch (err) {
         console.error('[Admin] Error fetching operational data:', err);

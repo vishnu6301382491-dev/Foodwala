@@ -265,6 +265,33 @@
       return await getAdapter().getAdminLoginHistory();
     },
 
+    getAdminPayments: async function (params) {
+      const adapter = getAdapter();
+      if (adapter && typeof adapter.getAdminPayments === 'function') {
+        return await adapter.getAdminPayments(params);
+      }
+      if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.getAdminPayments === 'function') {
+        return await window.FoodWalaAdapters.mock.getAdminPayments(params);
+      }
+      return { success: false, payments: [], message: 'Payments adapter unavailable.' };
+    },
+
+    verifyManualPayment: async function (paymentId, payload) {
+      const adapter = getAdapter();
+      if (adapter && typeof adapter.verifyManualPayment === 'function') {
+        return await adapter.verifyManualPayment(paymentId, payload);
+      }
+      return { success: false, message: 'Payment verification unavailable.' };
+    },
+
+    refundPayment: async function (paymentId, payload) {
+      const adapter = getAdapter();
+      if (adapter && typeof adapter.refundPayment === 'function') {
+        return await adapter.refundPayment(paymentId, payload);
+      }
+      return { success: false, message: 'Payment refund unavailable.' };
+    },
+
     // Restaurant Partner Management
     getRestaurantDetails: async function (restaurantId) {
       return await getAdapter().getRestaurantDetails(restaurantId);

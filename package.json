@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
+    "axios": "^1.21.1",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.6.1",

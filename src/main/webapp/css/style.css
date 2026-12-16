@@ -225,20 +225,6 @@ body {
     box-shadow: none !important;
 }
 
-/* OUTLINE BUTTON CONTRAST OVERRIDES (Prevents Red-on-Red & Invisible Text) */
-.btn-outline-danger,
-.btn-outline-primary,
-.btn-outline-secondary,
-.btn-outline-success,
-.btn-outline-warning,
-.btn-outline-info,
-.btn-outline-dark,
-[class*="btn-outline-"] {
-    background: transparent !important;
-    background-color: transparent !important;
-    box-shadow: none !important;
-}
-
 .btn:hover {
     background: var(--primary-hover);
     transform: translateY(-1px);

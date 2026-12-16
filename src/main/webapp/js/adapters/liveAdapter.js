@@ -924,6 +924,93 @@
       }
     },
 
+    getAdminPayments: async function (params = {}) {
+      const status = (params && params.status) ? String(params.status) : 'ALL';
+      const search = (params && params.search) ? String(params.search) : '';
+      if (unavailableEndpoints.has('admin/payments')) {
+        if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.getAdminPayments === 'function') {
+          return await window.FoodWalaAdapters.mock.getAdminPayments({ status, search });
+        }
+      }
+      try {
+        const qp = new URLSearchParams();
+        if (status) qp.set('status', status);
+        if (search) qp.set('search', search);
+        const res = await liveFetch(`/api/admin/payments?${qp.toString()}`, { headers: getAuthHeader() });
+        if (res.ok) {
+          const data = await res.json();
+          return { ...data, source: 'live' };
+        }
+        if (res.status === 401 || res.status === 403) {
+          return { success: false, status: res.status, authError: true, payments: [], message: 'Admin session expired or unauthorized. Please sign in again.' };
+        }
+        if (res.status === 404) {
+          unavailableEndpoints.add('admin/payments');
+          if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.getAdminPayments === 'function') {
+            return await window.FoodWalaAdapters.mock.getAdminPayments({ status, search });
+          }
+        }
+        handleHttpErrors(res);
+        return { success: false, status: res.status, payments: [], message: `Failed to load payments from database (HTTP ${res.status})` };
+      } catch (err) {
+        unavailableEndpoints.add('admin/payments');
+        if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.getAdminPayments === 'function') {
+          return await window.FoodWalaAdapters.mock.getAdminPayments({ status, search });
+        }
+        return { success: false, payments: [], message: err.message };
+      }
+    },
+
+    verifyManualPayment: async function (paymentId, payload = {}) {
+      try {
+        const res = await liveFetch(`/api/admin/payments/${encodeURIComponent(paymentId)}/verify-manual`, {
+          method: 'POST',
+          headers: getAuthHeader(),
+          body: JSON.stringify(payload)
+        });
+        let data = {};
+        try { data = await res.json(); } catch (e) {}
+        if (res.ok && data.success) return { ...data, source: 'live' };
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
+          return { success: false, status: res.status, message: data.message || data.error || 'Verification failed' };
+        }
+        if (res.status === 404 && window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.verifyManualPayment === 'function') {
+          return await window.FoodWalaAdapters.mock.verifyManualPayment(paymentId, payload);
+        }
+        return { success: false, status: res.status, message: data.message || data.error || `Verification failed (HTTP ${res.status})` };
+      } catch (err) {
+        if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.verifyManualPayment === 'function') {
+          return await window.FoodWalaAdapters.mock.verifyManualPayment(paymentId, payload);
+        }
+        return { success: false, message: err.message || 'Network error during verification' };
+      }
+    },
+
+    refundPayment: async function (paymentId, payload = {}) {
+      try {
+        const res = await liveFetch(`/api/admin/payments/${encodeURIComponent(paymentId)}/refund`, {
+          method: 'POST',
+          headers: getAuthHeader(),
+          body: JSON.stringify(payload)
+        });
+        let data = {};
+        try { data = await res.json(); } catch (e) {}
+        if (res.ok && data.success) return { ...data, source: 'live' };
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
+          return { success: false, status: res.status, message: data.message || data.error || 'Refund failed' };
+        }
+        if (res.status === 404 && window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.refundPayment === 'function') {
+          return await window.FoodWalaAdapters.mock.refundPayment(paymentId, payload);
+        }
+        return { success: false, status: res.status, message: data.message || data.error || `Refund failed (HTTP ${res.status})` };
+      } catch (err) {
+        if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.refundPayment === 'function') {
+          return await window.FoodWalaAdapters.mock.refundPayment(paymentId, payload);
+        }
+        return { success: false, message: err.message || 'Network error during refund' };
+      }
+    },
+
     // 20. Restaurant Partner Management (Live)
     getRestaurantDetails: async function (restaurantId) {
       const q = restaurantId ? `?restaurantId=${restaurantId}` : '';
