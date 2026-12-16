@@ -1628,13 +1628,23 @@ app.post('/api/auth/register-mobile', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Full name is required.' });
     }
 
-    // Check if phone already registered
-    const [existing] = await db.execute('SELECT user_id, username, email, role, phone FROM user WHERE phone = ?', [normalized]);
+    const cleanEmail = (email && email.trim()) ? email.trim().toLowerCase() : `${normalized}@foodwala.in`;
+
+    // Check if phone OR email is already registered to prevent duplicate accounts
+    const [existing] = await db.execute(
+      'SELECT user_id, username, email, role, phone FROM user WHERE phone = ? OR (email IS NOT NULL AND LOWER(email) = ?) LIMIT 1',
+      [normalized, cleanEmail]
+    );
     if (existing.length > 0) {
       const u = existing[0];
       const token = 'fw_sess_' + crypto.randomBytes(32).toString('hex');
       activeSessions.set(token, u.user_id);
-      await db.execute('UPDATE user SET failed_attempts = 0, locked_until = NULL, last_login = NOW() WHERE user_id = ?', [u.user_id]);
+      const hasPhone = u.phone && String(u.phone).trim().length > 0;
+      if (!hasPhone) {
+        await db.execute('UPDATE user SET phone = ?, failed_attempts = 0, locked_until = NULL, last_login = NOW() WHERE user_id = ?', [normalized, u.user_id]);
+      } else {
+        await db.execute('UPDATE user SET failed_attempts = 0, locked_until = NULL, last_login = NOW() WHERE user_id = ?', [u.user_id]);
+      }
       await recordLoginHistory({
         userId: u.user_id,
         status: 'SUCCESS_OTP',
@@ -1642,15 +1652,14 @@ app.post('/api/auth/register-mobile', async (req, res) => {
         identifier: normalized,
         method: 'otp_existing'
       });
+      const effectivePhone = hasPhone ? u.phone : normalized;
       return res.json({
         success: true,
         message: 'Account already exists. Logged in successfully.',
         token: token,
-        user: { userId: u.user_id, name: u.username, email: u.email, phone: u.phone, role: u.role }
+        user: { id: u.user_id, userId: u.user_id, user_id: u.user_id, name: u.username, username: u.username, email: u.email, phone: effectivePhone, role: u.role, status: 'Active' }
       });
     }
-
-    const cleanEmail = (email && email.trim()) ? email.trim().toLowerCase() : `${normalized}@foodwala.in`;
     const tempPassword = 'FoodWala@' + crypto.randomInt(1000, 9999);
     const hash = await hashPassword(tempPassword);
 
@@ -1687,11 +1696,16 @@ app.post('/api/auth/register-mobile', async (req, res) => {
       message: 'Account created successfully!',
       token: token,
       user: {
+        id: userId,
         userId: userId,
+        user_id: userId,
         name: name.trim(),
+        username: name.trim(),
         phone: normalized,
         email: cleanEmail,
-        role: 'customer'
+        role: 'customer',
+        status: 'Active',
+        created_at: new Date().toISOString()
       }
     });
 
@@ -2736,14 +2750,39 @@ app.get('/api/admin/users', requireAdmin, async (req, res) => {
   try {
     const [rows] = await db.query(
       `SELECT u.user_id, u.username, u.email, u.phone, u.role, u.address, u.last_login, u.failed_attempts, u.locked_until,
-              COUNT(o.order_id) AS total_orders,
-              COALESCE(SUM(o.total_amount), 0) AS total_spent
+              COALESCE(o_agg.total_orders, 0) AS total_orders,
+              COALESCE(o_agg.total_spent, 0) AS total_spent,
+              lh_agg.first_login
        FROM user u
-       LEFT JOIN orders o ON u.user_id = o.user_id
-       GROUP BY u.user_id
-       ORDER BY u.user_id DESC`
+       LEFT JOIN (
+         SELECT user_id, COUNT(order_id) AS total_orders, COALESCE(SUM(total_amount), 0) AS total_spent
+         FROM orders
+         GROUP BY user_id
+       ) o_agg ON u.user_id = o_agg.user_id
+       LEFT JOIN (
+         SELECT user_id, MIN(login_time) AS first_login
+         FROM login_history
+         GROUP BY user_id
+       ) lh_agg ON u.user_id = lh_agg.user_id
+       ORDER BY COALESCE(u.last_login, lh_agg.first_login) DESC, u.user_id DESC`
     );
-    res.json({ success: true, users: rows });
+    const nowMs = Date.now();
+    const users = rows.map(row => {
+      const isLocked = !!(row.locked_until && new Date(row.locked_until).getTime() > nowMs);
+      const createdAt = row.first_login || row.last_login || null;
+      return {
+        ...row,
+        id: row.user_id,
+        userId: row.user_id,
+        name: row.username,
+        status: isLocked ? 'Locked' : 'Active',
+        created_at: createdAt,
+        createdAt: createdAt,
+        total_orders: Number(row.total_orders || 0),
+        total_spent: Number(row.total_spent || 0)
+      };
+    });
+    res.json({ success: true, totalUsers: users.length, users });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

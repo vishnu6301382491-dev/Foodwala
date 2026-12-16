@@ -308,11 +308,13 @@ async function main() {
       assert.strictEqual(hist1.history[0].email, 'customer@foodwala.com');
       assert.strictEqual(hist1.history[0].ip_address, '127.0.0.1');
 
-      // Users list: no fake last_login, no duplicate userIds
+      // Users list: reconciled last_login from legacy SUCCESS history, genuinely un-logged user stays null, no duplicate userIds
       const usersRes = await mock.getAdminUsers();
       const ids = usersRes.users.map(u => u.userId);
       assert.strictEqual(new Set(ids).size, ids.length, 'Mock userIds must be unique (duplicate userId: 5 fixed)');
-      const neverLogged = usersRes.users.find(u => u.email === 'customer@foodwala.com');
+      const reconciledUser = usersRes.users.find(u => u.email === 'customer@foodwala.com');
+      assert.strictEqual(reconciledUser.last_login, '2026-10-01T10:00:00.000Z', 'Seeded SUCCESS history must backfill last_login during reconciliation');
+      const neverLogged = usersRes.users.find(u => u.email === 'delivery@foodwala.com');
       assert.strictEqual(neverLogged.last_login, null, 'Un-logged mock user must have last_login: null');
 
       // Google login token stored without JSON quotes & logs SUCCESS_GOOGLE

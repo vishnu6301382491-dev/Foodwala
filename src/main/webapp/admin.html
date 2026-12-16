@@ -469,12 +469,13 @@
                     <th>Total Spent</th>
                     <th>Failed Logins</th>
                     <th>Lockout Status</th>
+                    <th>Joined</th>
                     <th>Last Login</th>
                   </tr>
                 </thead>
                 <tbody id="users-table-body">
                   <tr>
-                    <td colspan="10" class="text-center py-4 text-muted">Loading user accounts...</td>
+                    <td colspan="11" class="text-center py-4 text-muted">Loading user accounts...</td>
                   </tr>
                 </tbody>
               </table>
@@ -1084,13 +1085,13 @@
 
   <!-- Core Scripts -->
   <script src="./assets/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
-  <script src="./js/foodwala-data.js?v=20261215_01"></script>
+  <script src="./js/foodwala-data.js?v=20261216_01"></script>
   <!-- FoodWala Architecture: Config & Adapters -->
-  <script src="./js/config.js?v=20261215_01"></script>
-  <script src="./js/adapters/mockAdapter.js?v=20261215_01"></script>
-  <script src="./js/adapters/liveAdapter.js?v=20261215_01"></script>
-  <script src="./js/api.js?v=20261215_01"></script>
-  <script src="./js/app.js?v=20261215_01"></script>
+  <script src="./js/config.js?v=20261216_01"></script>
+  <script src="./js/adapters/mockAdapter.js?v=20261216_01"></script>
+  <script src="./js/adapters/liveAdapter.js?v=20261216_01"></script>
+  <script src="./js/api.js?v=20261216_01"></script>
+  <script src="./js/app.js?v=20261216_01"></script>
 
   <script>
     let globalUsers = [];
@@ -1191,6 +1192,14 @@
           refreshBtn.disabled = true;
           const origHtml = refreshBtn.innerHTML;
           refreshBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Refreshing...';
+          try {
+            if (window.FoodWalaAdapters && window.FoodWalaAdapters.live && typeof window.FoodWalaAdapters.live.resetUnavailableEndpoints === 'function') {
+              window.FoodWalaAdapters.live.resetUnavailableEndpoints();
+            }
+            if (window.FoodWalaHealth && typeof window.FoodWalaHealth.checkBackend === 'function') {
+              await window.FoodWalaHealth.checkBackend(true);
+            }
+          } catch (e) {}
           await loadAdminData();
           refreshBtn.disabled = false;
           refreshBtn.innerHTML = origHtml;
@@ -1589,9 +1598,12 @@
       // Real-time synchronization: listen for orders AND customer logins in any tab or session
       window.addEventListener('storage', (e) => {
         if (
+          !e || e.key === null ||
           e.key === 'foodwala_orders' ||
           e.key === 'foodwala_mock_orders' ||
           e.key === 'foodwala_mock_users' ||
+          e.key === 'foodwala_users' ||
+          e.key === 'foodwala_registered_users' ||
           e.key === 'foodwala_mock_login_history' ||
           e.key === 'foodwala_current_user' ||
           e.key === 'foodwala_login_event_ping' ||
@@ -1600,21 +1612,21 @@
           e.key === 'foodwala_order_placed_ping' ||
           e.key === 'foodwala_order_updated'
         ) {
-          scheduleAdminDataLoad(300);
+          scheduleAdminDataLoad(100);
         }
       });
-      window.addEventListener('foodwala:orderPlaced', () => scheduleAdminDataLoad(300));
-      window.addEventListener('foodwala:orderStatusChanged', () => scheduleAdminDataLoad(300));
-      window.addEventListener('foodwala:order-updated', () => scheduleAdminDataLoad(300));
-      window.addEventListener('foodwala:authChanged', () => scheduleAdminDataLoad(300));
+      window.addEventListener('foodwala:orderPlaced', () => scheduleAdminDataLoad(100));
+      window.addEventListener('foodwala:orderStatusChanged', () => scheduleAdminDataLoad(100));
+      window.addEventListener('foodwala:order-updated', () => scheduleAdminDataLoad(100));
+      window.addEventListener('foodwala:authChanged', () => scheduleAdminDataLoad(100));
       if (typeof BroadcastChannel !== 'undefined') {
         try {
           const bcOrders = new BroadcastChannel('foodwala_orders_channel');
-          bcOrders.onmessage = () => { scheduleAdminDataLoad(300); };
+          bcOrders.onmessage = () => { scheduleAdminDataLoad(100); };
         } catch (e) {}
         try {
           const bcAuth = new BroadcastChannel('foodwala_auth_channel');
-          bcAuth.onmessage = () => { scheduleAdminDataLoad(300); };
+          bcAuth.onmessage = () => { scheduleAdminDataLoad(100); };
         } catch (e) {}
       }
 
@@ -1645,16 +1657,48 @@
     }
 
     let isLoadingAdminData = false;
+    let pendingAdminDataReload = false;
     let adminDataLoadTimer = null;
-    function scheduleAdminDataLoad(delay = 300) {
+    function scheduleAdminDataLoad(delay = 100) {
       if (adminDataLoadTimer) clearTimeout(adminDataLoadTimer);
       adminDataLoadTimer = setTimeout(() => {
+        adminDataLoadTimer = null;
+        if (isLoadingAdminData) {
+          pendingAdminDataReload = true;
+          return;
+        }
         loadAdminData();
       }, delay);
     }
 
+    function dedupeAdminUsers(list) {
+      const seenKeys = new Set();
+      const result = [];
+      for (const u of (Array.isArray(list) ? list : [])) {
+        if (!u || typeof u !== 'object') continue;
+        const email = String(u.email || '').trim().toLowerCase();
+        const rawPhone = String(u.phone || '').replace(/\D/g, '');
+        const phone = rawPhone.length >= 10 ? rawPhone.slice(-10) : '';
+        const uid = u.user_id !== undefined ? u.user_id : (u.userId !== undefined ? u.userId : u.id);
+        const idKey = (uid !== undefined && uid !== null && uid !== '') ? ('id:' + String(uid)) : '';
+        const emailKey = email ? ('email:' + email) : '';
+        const phoneKey = phone ? ('phone:' + phone) : '';
+        if ((emailKey && seenKeys.has(emailKey)) || (phoneKey && seenKeys.has(phoneKey)) || (idKey && seenKeys.has(idKey))) {
+          continue;
+        }
+        if (emailKey) seenKeys.add(emailKey);
+        if (phoneKey) seenKeys.add(phoneKey);
+        if (idKey) seenKeys.add(idKey);
+        result.push(u);
+      }
+      return result;
+    }
+
     async function loadAdminData() {
-      if (isLoadingAdminData) return;
+      if (isLoadingAdminData) {
+        pendingAdminDataReload = true;
+        return;
+      }
       isLoadingAdminData = true;
       updateDbHealthBadge();
       try {
@@ -1738,15 +1782,21 @@
           else if (Array.isArray(partnersRes.partners)) partnersList = partnersRes.partners;
         }
 
-        // 1. Users Render
-        globalUsers = usersList;
-        renderUsersTable(globalUsers);
+        // 1. Users Render (deduplicated unified source, dynamic count, preserve active search filter)
+        globalUsers = dedupeAdminUsers(usersList);
+        const activeUserSearch = (document.getElementById('user-search-input')?.value || '').toLowerCase().trim();
+        if (activeUserSearch) {
+          filterUsers(activeUserSearch);
+        } else {
+          renderUsersTable(globalUsers);
+        }
         document.getElementById('kpi-users-count').textContent = globalUsers.length;
         document.getElementById('tab-users-badge').textContent = globalUsers.length;
         const adminCount = globalUsers.filter(u => (u.role || '').toLowerCase() === 'admin').length;
         const lockedCount = globalUsers.filter(u => {
           const lk = u.locked_until || u.lockedUntil;
-          return lk && new Date(lk) > new Date();
+          const statusStr = String(u.status || '').toLowerCase();
+          return statusStr === 'locked' || (lk && new Date(lk) > new Date());
         }).length;
         document.getElementById('kpi-users-sub').textContent = `${adminCount} Admin(s), ${lockedCount} Locked`;
 
@@ -1802,18 +1852,22 @@
         FoodWalaApp.showToast('Error connecting to backend admin services.', 'danger');
       } finally {
         isLoadingAdminData = false;
+        if (pendingAdminDataReload) {
+          pendingAdminDataReload = false;
+          scheduleAdminDataLoad(50);
+        }
       }
     }
 
     function renderUsersTable(users) {
       const tbody = document.getElementById('users-table-body');
       if (!users || users.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="10" class="text-center py-4 text-muted">No users found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center py-4 text-muted">No users found.</td></tr>';
         return;
       }
 
       tbody.innerHTML = users.map(u => {
-        const userId = u.user_id !== undefined ? u.user_id : (u.userId !== undefined ? u.userId : '-');
+        const userId = u.user_id !== undefined ? u.user_id : (u.userId !== undefined ? u.userId : (u.id !== undefined ? u.id : '-'));
         const username = u.username || u.name || 'User';
         const email = u.email || '-';
         const phone = u.phone || '-';
@@ -1822,8 +1876,10 @@
         const totalSpent = u.total_spent !== undefined ? u.total_spent : (u.totalSpent !== undefined ? u.totalSpent : 0);
         const failedAttempts = u.failed_attempts !== undefined ? u.failed_attempts : (u.failedAttempts !== undefined ? u.failedAttempts : 0);
         const lockedUntil = u.locked_until || u.lockedUntil;
-        const isLocked = lockedUntil && new Date(lockedUntil) > new Date();
-        const lastLogin = u.last_login || u.lastLogin;
+        const isLocked = String(u.status || '').toLowerCase() === 'locked' || (lockedUntil && new Date(lockedUntil) > new Date());
+        const statusLabel = isLocked ? 'Locked' : (u.status || 'Active');
+        const createdAt = u.created_at || u.createdAt || null;
+        const lastLogin = u.last_login || u.lastLogin || null;
 
         let roleBadge = '<span class="badge badge-soft-info px-2 py-1 rounded-pill fw-semibold">Customer</span>';
         if (role === 'admin') {
@@ -1835,8 +1891,8 @@
         }
         
         const lockBadge = isLocked 
-          ? '<span class="badge badge-soft-danger px-2 py-1 rounded-pill fw-bold"><i class="bi bi-lock-fill me-1"></i>Locked</span>'
-          : '<span class="badge badge-soft-success px-2 py-1 rounded-pill fw-semibold"><i class="bi bi-check-circle me-1"></i>Active</span>';
+          ? `<span class="badge badge-soft-danger px-2 py-1 rounded-pill fw-bold"><i class="bi bi-lock-fill me-1"></i>${escapeHtml(statusLabel)}</span>`
+          : `<span class="badge badge-soft-success px-2 py-1 rounded-pill fw-semibold"><i class="bi bi-check-circle me-1"></i>${escapeHtml(statusLabel)}</span>`;
 
         return `
           <tr>
@@ -1853,6 +1909,7 @@
               </span>
             </td>
             <td>${lockBadge}</td>
+            <td class="small text-muted">${createdAt ? new Date(createdAt).toLocaleString('en-IN') : '-'}</td>
             <td class="small text-muted">${lastLogin ? new Date(lastLogin).toLocaleString('en-IN') : 'Never'}</td>
           </tr>
         `;

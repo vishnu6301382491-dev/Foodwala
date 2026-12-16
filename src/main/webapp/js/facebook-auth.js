@@ -121,29 +121,62 @@
       };
 
       let authResult = null;
+      let rejectedByServer = false;
       try {
         if (window.FoodWalaApi && typeof window.FoodWalaApi.loginWithFacebook === 'function') {
           authResult = await window.FoodWalaApi.loginWithFacebook(fbPayload);
-        } else if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.loginWithFacebook === 'function') {
-          authResult = await window.FoodWalaAdapters.mock.loginWithFacebook(fbPayload);
+          if (authResult && !authResult.success && (authResult.status === 400 || authResult.status === 401 || authResult.status === 423)) {
+            rejectedByServer = true;
+          }
         }
       } catch (apiErr) {
-        console.warn('[FoodWala Facebook Auth] API sync error:', apiErr);
+        console.warn('[FoodWala Facebook Auth] API sync error, falling back to local adapter:', apiErr);
       }
 
+      if (rejectedByServer) {
+        if (window.FoodWalaApp && typeof window.FoodWalaApp.showToast === 'function') {
+          window.FoodWalaApp.showToast((authResult && authResult.message) || 'Facebook sign-in was rejected.', 'error');
+        }
+        return;
+      }
+
+      if ((!authResult || !authResult.success || !authResult.user) &&
+          window.FoodWalaAdapters && window.FoodWalaAdapters.mock &&
+          typeof window.FoodWalaAdapters.mock.loginWithFacebook === 'function') {
+        try {
+          authResult = await window.FoodWalaAdapters.mock.loginWithFacebook(fbPayload);
+        } catch (mockErr) {
+          console.warn('[FoodWala Facebook Auth] Local adapter sync error:', mockErr);
+        }
+      }
+
+      const nowIso = new Date().toISOString();
       const customer = (authResult && authResult.success && authResult.user) ? authResult.user : {
         userId: userInfo.id,
         id: userInfo.id,
+        user_id: userInfo.id,
         name: fbPayload.name,
         username: fbPayload.name,
         email: safeEmail,
         phone: (userInfo && userInfo.phone) || '',
         role: targetRole,
+        status: 'Active',
         avatar: fbPayload.picture,
         authProvider: 'facebook',
         accessToken: fbToken,
-        loginTime: new Date().toISOString()
+        created_at: nowIso,
+        createdAt: nowIso,
+        lastLogin: nowIso,
+        last_login: nowIso,
+        loginTime: nowIso
       };
+      if (!authResult || !authResult.success) {
+        try {
+          if (window.FoodWalaAdapters && window.FoodWalaAdapters.mock && typeof window.FoodWalaAdapters.mock.upsertUser === 'function') {
+            window.FoodWalaAdapters.mock.upsertUser(customer, { silentPing: true });
+          }
+        } catch (upsertErr) {}
+      }
       const token = (authResult && authResult.token) || fbToken;
 
       // Persist in local and session browser storage across all standard keys

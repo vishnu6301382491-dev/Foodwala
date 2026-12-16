@@ -1373,21 +1373,54 @@ const FoodWalaApp = (function () {
       // Check if running on GitHub Pages without configured public Java Backend
       if (apiBase === null) {
         console.warn('[FoodWala Auth] Java Backend is not configured for remote static hosting.');
+        const nowIso = new Date().toISOString();
+        const fallbackRoleRaw = String(role || 'customer').toLowerCase();
+        const fallbackRole = (fallbackRoleRaw === 'partner' || fallbackRoleRaw === 'delivery_partner')
+          ? 'partner'
+          : (fallbackRoleRaw === 'restaurant' ? 'restaurant' : 'customer');
+        let localUsers = [];
+        try {
+          const rawUsers = localStorage.getItem('foodwala_mock_users');
+          const parsedUsers = rawUsers ? JSON.parse(rawUsers) : [];
+          if (Array.isArray(parsedUsers)) localUsers = parsedUsers;
+        } catch (e) { localUsers = []; }
+        const normDigits = cleanPhone.replace(/\D/g, '').slice(-10);
+        const existingIdx = localUsers.findIndex(u => {
+          if (!u || typeof u !== 'object') return false;
+          if (cleanEmail && String(u.email || '').trim().toLowerCase() === cleanEmail) return true;
+          if (normDigits.length === 10 && String(u.phone || '').replace(/\D/g, '').slice(-10) === normDigits) return true;
+          return false;
+        });
+        const maxExistingId = localUsers.reduce((m, u) => {
+          const nid = parseInt((u && (u.userId ?? u.user_id ?? u.id)) || 0, 10);
+          return (!isNaN(nid) && nid > m) ? nid : m;
+        }, 1105);
+        const assignedId = existingIdx !== -1
+          ? (localUsers[existingIdx].userId || localUsers[existingIdx].id || (maxExistingId + 1))
+          : (maxExistingId + 1);
         const newUser = {
-          userId: Date.now(),
+          id: assignedId,
+          userId: assignedId,
+          user_id: assignedId,
           name: cleanName || 'Food Lover',
+          username: cleanName || 'Food Lover',
           email: cleanEmail,
-          phone: cleanPhone || '+91 98765 00000',
-          role: (role || 'CUSTOMER').toUpperCase(),
+          phone: normDigits.length === 10 ? normDigits : (cleanPhone || ''),
+          role: fallbackRole,
+          status: 'Active',
+          created_at: existingIdx !== -1 ? (localUsers[existingIdx].created_at || localUsers[existingIdx].createdAt || nowIso) : nowIso,
+          createdAt: existingIdx !== -1 ? (localUsers[existingIdx].createdAt || localUsers[existingIdx].created_at || nowIso) : nowIso,
+          lastLogin: nowIso,
+          last_login: nowIso,
           memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
           addresses: addressText ? [
             {
               id: 'addr_' + Date.now(),
-              userId: Date.now(),
+              userId: assignedId,
               label: 'Home',
               type: 'Home',
               fullName: cleanName || 'Food Lover',
-              phone: cleanPhone || '+91 98765 00000',
+              phone: cleanPhone || '',
               houseNo: '',
               street: addressText,
               area: 'Bengaluru',
@@ -1401,6 +1434,20 @@ const FoodWalaApp = (function () {
             }
           ] : []
         };
+        if (existingIdx !== -1) {
+          localUsers[existingIdx] = { ...localUsers[existingIdx], ...newUser };
+        } else {
+          localUsers.push(newUser);
+        }
+        try {
+          localStorage.setItem('foodwala_mock_users', JSON.stringify(localUsers));
+          localStorage.setItem('foodwala_login_event_ping', String(Date.now()));
+          if (typeof BroadcastChannel !== 'undefined') {
+            const bc = new BroadcastChannel('foodwala_auth_channel');
+            bc.postMessage({ type: 'register', email: newUser.email, ts: Date.now() });
+            bc.close();
+          }
+        } catch (e) {}
         setStorage(STORAGE_KEYS.CURRENT_USER, newUser);
         window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: newUser }));
         updateUserNavUI();

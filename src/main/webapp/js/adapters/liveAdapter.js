@@ -128,6 +128,10 @@
   const liveAdapter = {
     name: 'live',
 
+    resetUnavailableEndpoints: function () {
+      unavailableEndpointMap.clear();
+    },
+
     // 1. Health check
     checkHealth: async function () {
       try {

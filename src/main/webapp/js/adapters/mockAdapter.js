@@ -370,28 +370,343 @@
       }
     }
     if (!users || !Array.isArray(users) || users.length === 0) {
-      users = [...defaultAccounts];
+      users = defaultAccounts.map(def => ({
+        ...def,
+        id: def.userId,
+        user_id: def.userId,
+        status: 'Active',
+        created_at: def.created_at || def.createdAt || null,
+        createdAt: def.createdAt || def.created_at || null,
+        lastLogin: def.lastLogin || null,
+        last_login: def.lastLogin || null
+      }));
       setLocal(STORAGE_KEYS.MOCK_USERS, users);
     } else {
       let changed = false;
+
+      // Fix legacy duplicate userId: 5 on delivery@foodwala.com if present
+      const legacyDupIdx = users.findIndex(u => (u.email || '').toLowerCase() === 'delivery@foodwala.com' && u.userId === 5);
+      if (legacyDupIdx > -1) {
+        users[legacyDupIdx].userId = 103;
+        users[legacyDupIdx].user_id = 103;
+        users[legacyDupIdx].id = 103;
+        changed = true;
+      }
+
       for (const def of defaultAccounts) {
         const idx = users.findIndex(u => (u.email || '').toLowerCase() === def.email.toLowerCase());
         if (idx === -1) {
-          users.push(def);
+          users.push({
+            ...def,
+            id: def.userId,
+            user_id: def.userId,
+            status: 'Active',
+            created_at: def.created_at || def.createdAt || null,
+            createdAt: def.createdAt || def.created_at || null,
+            lastLogin: def.lastLogin || null,
+            last_login: def.lastLogin || null
+          });
           changed = true;
         } else {
-          users[idx].passwordHash = def.passwordHash;
-          users[idx].phone = def.phone;
-          users[idx].role = def.role;
-          users[idx].restaurantId = def.restaurantId || users[idx].restaurantId;
-          users[idx].restaurant_id = def.restaurant_id || users[idx].restaurant_id;
-          users[idx].restaurantName = def.restaurantName || users[idx].restaurantName;
-          changed = true;
+          const cur = users[idx];
+          if (cur.passwordHash !== def.passwordHash) { cur.passwordHash = def.passwordHash; changed = true; }
+          if (def.phone && cur.phone !== def.phone) { cur.phone = def.phone; changed = true; }
+          if (def.role && cur.role !== def.role) { cur.role = def.role; changed = true; }
+          if (def.restaurantId && cur.restaurantId !== def.restaurantId) { cur.restaurantId = def.restaurantId; changed = true; }
+          if (def.restaurant_id && cur.restaurant_id !== def.restaurant_id) { cur.restaurant_id = def.restaurant_id; changed = true; }
+          if (def.restaurantName && cur.restaurantName !== def.restaurantName) { cur.restaurantName = def.restaurantName; changed = true; }
+          const expectedId = cur.id !== undefined ? cur.id : cur.userId;
+          if (cur.id === undefined && expectedId !== undefined) { cur.id = expectedId; changed = true; }
+          if (cur.user_id === undefined && expectedId !== undefined) { cur.user_id = expectedId; changed = true; }
+          if (!cur.status) { cur.status = 'Active'; changed = true; }
         }
       }
       if (changed) {
         setLocal(STORAGE_KEYS.MOCK_USERS, users);
       }
+    }
+    return users;
+  }
+
+  function getNextUniqueUserId(users) {
+    const usedIds = new Set();
+    let maxId = 1105; // Reserve 1..1105 for base + restaurant manager seeds
+    if (Array.isArray(users)) {
+      for (const u of users) {
+        const n = parseInt(u && (u.userId ?? u.user_id ?? u.id), 10);
+        if (!isNaN(n) && n > 0 && n < 1000000000000) {
+          usedIds.add(n);
+          if (n > maxId) maxId = n;
+        }
+      }
+    }
+    let candidate = maxId + 1;
+    while (usedIds.has(candidate)) candidate++;
+    return candidate;
+  }
+
+  function findExistingUserIndex(users, profile = {}) {
+    if (!Array.isArray(users) || !profile) return -1;
+    const sub = profile.googleSub ? String(profile.googleSub).trim() : '';
+    const fbId = profile.fbId ? String(profile.fbId).trim() : '';
+    const email = profile.email ? String(profile.email).trim().toLowerCase() : '';
+    const phone = normalizePhone(profile.phone || '');
+    const rawId = profile.userId ?? profile.user_id ?? profile.id;
+
+    return users.findIndex(u => {
+      if (!u) return false;
+      if (sub && u.googleSub && String(u.googleSub).trim() === sub) return true;
+      if (fbId && u.fbId && String(u.fbId).trim() === fbId) return true;
+      if (email && u.email && String(u.email).trim().toLowerCase() === email) return true;
+      if (phone && u.phone && normalizePhone(u.phone) === phone) return true;
+      if (rawId !== undefined && rawId !== null && rawId !== '') {
+        const uid = u.userId ?? u.user_id ?? u.id;
+        if (uid !== undefined && String(uid) === String(rawId) && !email && !phone) return true;
+      }
+      return false;
+    });
+  }
+
+  function sanitizeAssignedRole(rawRole) {
+    const r = String(rawRole || 'customer').trim().toLowerCase();
+    if (r === 'partner' || r === 'delivery_partner' || r === 'rider') return 'partner';
+    if (r === 'restaurant' || r === 'restaurant_admin' || r === 'manager') return 'restaurant';
+    return 'customer';
+  }
+
+  /**
+   * Centralized deduplicated user upsert for browser/sandbox storage.
+   * Ensures every authenticated registration or social/OTP login persists a canonical user record:
+   * { id, userId, user_id, name, username, email, phone, role, status, created_at, lastLogin, last_login }.
+   * Returning users update last_login without creating duplicate rows.
+   */
+  function upsertMockUser(profile = {}, options = {}) {
+    const users = initMockUsers();
+    const nowIso = options.timestamp || new Date().toISOString();
+    const rawEmail = profile.email ? String(profile.email).trim().toLowerCase() : '';
+    const cleanEmail = rawEmail && rawEmail.includes('@') ? rawEmail : null;
+    const cleanPhone = normalizePhone(profile.phone || '') || (profile.phone ? String(profile.phone).trim() : null);
+    const derivedName = cleanEmail ? cleanEmail.split('@')[0] : (cleanPhone ? ('Customer ' + String(cleanPhone).slice(-4)) : 'Customer');
+    const cleanName = String(profile.name || profile.username || derivedName).replace(/<[^>]*>?/gm, '').trim() || derivedName;
+
+    if (!cleanEmail && !cleanPhone && !profile.googleSub && !profile.fbId) {
+      return { user: null, isNew: false, changed: false };
+    }
+
+    const idx = findExistingUserIndex(users, { ...profile, email: cleanEmail, phone: cleanPhone });
+    let changed = false;
+    let isNew = false;
+    let record = null;
+
+    if (idx === -1) {
+      const assignedId = (profile.userId && Number.isInteger(Number(profile.userId)) && Number(profile.userId) > 0 && !users.some(u => Number(u.userId ?? u.id) === Number(profile.userId)))
+        ? Number(profile.userId)
+        : getNextUniqueUserId(users);
+      const role = options.allowAdminRole && String(profile.role || '').toLowerCase() === 'admin'
+        ? 'admin'
+        : sanitizeAssignedRole(profile.role);
+      const createdIso = profile.created_at || profile.createdAt || nowIso;
+
+      record = {
+        id: assignedId,
+        userId: assignedId,
+        user_id: assignedId,
+        name: cleanName,
+        username: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        role: role,
+        status: 'Active',
+        address: String(profile.address || '').trim() || (role === 'partner' ? 'Bengaluru Delivery Hub' : 'Bengaluru, Karnataka'),
+        authProvider: profile.authProvider || null,
+        googleSub: profile.googleSub || null,
+        fbId: profile.fbId || null,
+        picture: profile.picture || '',
+        partnerId: profile.partnerId,
+        partner_id: profile.partner_id || profile.partnerId,
+        vehicleNumber: profile.vehicleNumber,
+        vehicleType: profile.vehicleType,
+        deliveryZone: profile.deliveryZone,
+        drivingLicense: profile.drivingLicense,
+        isAvailable: profile.isAvailable,
+        rating: profile.rating,
+        passwordHash: profile.passwordHash || undefined,
+        memberSince: profile.memberSince || new Date(createdIso).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        created_at: createdIso,
+        createdAt: createdIso,
+        lastLogin: options.updateLastLogin === false ? (profile.lastLogin || profile.last_login || null) : nowIso,
+        last_login: options.updateLastLogin === false ? (profile.lastLogin || profile.last_login || null) : nowIso,
+        failedAttempts: 0,
+        lockedUntil: 0
+      };
+      users.push(record);
+      isNew = true;
+      changed = true;
+    } else {
+      record = users[idx];
+      const existingId = record.userId ?? record.user_id ?? record.id ?? getNextUniqueUserId(users);
+      if (record.id !== existingId) { record.id = existingId; changed = true; }
+      if (record.userId !== existingId) { record.userId = existingId; changed = true; }
+      if (record.user_id !== existingId) { record.user_id = existingId; changed = true; }
+
+      if (options.updateLastLogin !== false) {
+        const incomingTime = profile.lastLogin || profile.last_login || nowIso;
+        if (!record.lastLogin || new Date(incomingTime).getTime() >= new Date(record.lastLogin).getTime()) {
+          if (record.lastLogin !== incomingTime) {
+            record.lastLogin = incomingTime;
+            record.last_login = incomingTime;
+            changed = true;
+          }
+        }
+        if (record.failedAttempts) { record.failedAttempts = 0; changed = true; }
+        if (record.lockedUntil) { record.lockedUntil = 0; changed = true; }
+      }
+
+      if (!record.status) { record.status = 'Active'; changed = true; }
+      if (!record.created_at && !record.createdAt) {
+        const c = profile.created_at || profile.createdAt || record.lastLogin || nowIso;
+        record.created_at = c;
+        record.createdAt = c;
+        changed = true;
+      } else if (!record.created_at && record.createdAt) {
+        record.created_at = record.createdAt;
+        changed = true;
+      }
+      if (!record.name && cleanName) { record.name = cleanName; changed = true; }
+      if (!record.username && cleanName) { record.username = cleanName; changed = true; }
+      if (!record.email && cleanEmail) { record.email = cleanEmail; changed = true; }
+      if (!record.phone && cleanPhone) { record.phone = cleanPhone; changed = true; }
+      if (profile.googleSub && !record.googleSub) { record.googleSub = profile.googleSub; changed = true; }
+      if (profile.fbId && !record.fbId) { record.fbId = profile.fbId; changed = true; }
+      if (profile.picture && !record.picture) { record.picture = profile.picture; changed = true; }
+      if (profile.authProvider && !record.authProvider) { record.authProvider = profile.authProvider; changed = true; }
+      if (profile.address && !record.address) { record.address = String(profile.address).trim(); changed = true; }
+      users[idx] = record;
+    }
+
+    if (changed) {
+      setLocal(STORAGE_KEYS.MOCK_USERS, users);
+      if (!options.silentPing) {
+        emitMockAuthPing(isNew ? 'user_created' : 'user_updated', record);
+      }
+    }
+    return { user: record, isNew, changed };
+  }
+
+  /**
+   * Reconciles all browser user sources into foodwala_mock_users without duplicates:
+   * - foodwala_mock_users (primary)
+   * - foodwala_users (defensive alias)
+   * - foodwala_registered_users (legacy key)
+   * - foodwala_current_user (active session fallback)
+   * - SUCCESS* entries in foodwala_mock_login_history (ignores FAILED/LOCKED/UNKNOWN_USER)
+   * Writes to localStorage ONLY if new users or field backfills occurred (zero event storms).
+   */
+  function reconcileAllLocalUsers() {
+    const users = initMockUsers();
+    let anyChanged = false;
+
+    function mergeCandidate(candidate, updateLastLogin = false, fallbackTime = null) {
+      if (!candidate || typeof candidate !== 'object') return;
+      const email = candidate.email ? String(candidate.email).trim().toLowerCase() : '';
+      const phone = normalizePhone(candidate.phone || '') || '';
+      if (!email && !phone) return;
+
+      const idx = findExistingUserIndex(users, { ...candidate, email, phone });
+      const ts = candidate.lastLogin || candidate.last_login || candidate.login_time || candidate.loginTime || candidate.timestamp || fallbackTime || null;
+      const createdTs = candidate.created_at || candidate.createdAt || ts || new Date().toISOString();
+
+      if (idx === -1) {
+        const newId = getNextUniqueUserId(users);
+        const rawName = String(candidate.name || candidate.username || (email ? email.split('@')[0] : ('Customer ' + phone.slice(-4)))).trim();
+        const role = String(candidate.role || 'customer').toLowerCase() === 'admin' ? 'customer' : sanitizeAssignedRole(candidate.role);
+        users.push({
+          id: newId,
+          userId: newId,
+          user_id: newId,
+          name: rawName,
+          username: rawName,
+          email: email || null,
+          phone: phone || null,
+          role: role,
+          status: 'Active',
+          address: candidate.address || 'Bengaluru, Karnataka',
+          authProvider: candidate.authProvider || null,
+          googleSub: candidate.googleSub || null,
+          fbId: candidate.fbId || null,
+          picture: candidate.picture || '',
+          created_at: createdTs,
+          createdAt: createdTs,
+          lastLogin: ts,
+          last_login: ts,
+          failedAttempts: candidate.failedAttempts || 0,
+          lockedUntil: candidate.lockedUntil || 0
+        });
+        anyChanged = true;
+      } else {
+        const cur = users[idx];
+        const existingId = cur.userId ?? cur.user_id ?? cur.id ?? getNextUniqueUserId(users);
+        if (cur.id === undefined) { cur.id = existingId; anyChanged = true; }
+        if (cur.user_id === undefined) { cur.user_id = existingId; anyChanged = true; }
+        if (!cur.status) { cur.status = 'Active'; anyChanged = true; }
+        if (!cur.email && email) { cur.email = email; anyChanged = true; }
+        if (!cur.phone && phone) { cur.phone = phone; anyChanged = true; }
+        if (updateLastLogin && ts) {
+          const curMs = cur.lastLogin ? new Date(cur.lastLogin).getTime() : 0;
+          const nextMs = new Date(ts).getTime();
+          if (!isNaN(nextMs) && nextMs > curMs) {
+            cur.lastLogin = ts;
+            cur.last_login = ts;
+            anyChanged = true;
+          }
+        }
+        if (!cur.created_at && !cur.createdAt && createdTs && (cur.lastLogin || updateLastLogin)) {
+          cur.created_at = createdTs;
+          cur.createdAt = createdTs;
+          anyChanged = true;
+        }
+      }
+    }
+
+    // 1. Defensive alias foodwala_users
+    const aliasUsers = getLocal('foodwala_users', []);
+    if (Array.isArray(aliasUsers)) {
+      aliasUsers.forEach(u => mergeCandidate(u, true));
+    }
+
+    // 2. Legacy foodwala_registered_users
+    const legacyReg = getLocal('foodwala_registered_users', []);
+    if (Array.isArray(legacyReg)) {
+      legacyReg.forEach(u => mergeCandidate(u, true));
+    }
+
+    // 3. Active session user (e.g. if a social fallback wrote only foodwala_current_user)
+    const curUser = getLocal(STORAGE_KEYS.CURRENT_USER, null);
+    if (curUser && typeof curUser === 'object') {
+      mergeCandidate(curUser, true);
+    }
+
+    // 4. Successful auth entries from foodwala_mock_login_history (NEVER FAILED/UNKNOWN_USER/LOCKED)
+    const history = getLocal(STORAGE_KEYS.LOGIN_HISTORY, []);
+    if (Array.isArray(history)) {
+      history.forEach(h => {
+        const st = String((h && h.status) || '').toUpperCase();
+        if (!st.startsWith('SUCCESS')) return;
+        const ident = String(h.identifier || '').trim();
+        const email = h.email || (ident.includes('@') ? ident : '');
+        const phone = h.phone || (!ident.includes('@') ? ident : '');
+        mergeCandidate({
+          name: h.username || h.name,
+          email: email,
+          phone: phone,
+          role: h.role && h.role !== 'unknown' ? h.role : 'customer',
+          lastLogin: h.login_time || h.loginTime || h.timestamp || null
+        }, true, h.login_time || h.loginTime || h.timestamp || null);
+      });
+    }
+
+    if (anyChanged) {
+      setLocal(STORAGE_KEYS.MOCK_USERS, users);
     }
     return users;
   }
@@ -417,8 +732,26 @@
     const cleanId = String(identifier || '').trim();
     const isEmail = cleanId.includes('@');
     const nowIso = new Date().toISOString();
+    const upperStatus = String(status || 'SUCCESS').toUpperCase();
 
     let resolvedUser = userObj;
+    // Guarantee every successful login/signup also exists as a deduplicated record in foodwala_mock_users
+    if (upperStatus.startsWith('SUCCESS') && (resolvedUser || cleanId)) {
+      try {
+        const upserted = upsertMockUser({
+          ...(resolvedUser || {}),
+          email: (resolvedUser && resolvedUser.email) || (isEmail ? cleanId : null),
+          phone: (resolvedUser && resolvedUser.phone) || (!isEmail ? cleanId : null),
+          name: (resolvedUser && (resolvedUser.name || resolvedUser.username)) || undefined,
+          role: (resolvedUser && resolvedUser.role) || 'customer',
+          lastLogin: nowIso
+        }, { silentPing: true, timestamp: nowIso, allowAdminRole: Boolean(resolvedUser && String(resolvedUser.role || '').toLowerCase() === 'admin') });
+        if (upserted && upserted.user) {
+          resolvedUser = upserted.user;
+        }
+      } catch (e) {}
+    }
+
     if (!resolvedUser && cleanId) {
       try {
         const users = getLocal(STORAGE_KEYS.MOCK_USERS, []);
@@ -441,8 +774,8 @@
       login_time: nowIso,
       loginTime: nowIso,
       timestamp: nowIso,
-      username: resolvedUser ? (resolvedUser.name || resolvedUser.username || 'User') : (status === 'UNKNOWN_USER' ? 'Unregistered Visitor' : (cleanId || 'Unknown')),
-      name: resolvedUser ? (resolvedUser.name || resolvedUser.username || 'User') : (status === 'UNKNOWN_USER' ? 'Unregistered Visitor' : (cleanId || 'Unknown')),
+      username: resolvedUser ? (resolvedUser.name || resolvedUser.username || 'User') : (upperStatus === 'UNKNOWN_USER' ? 'Unregistered Visitor' : (cleanId || 'Unknown')),
+      name: resolvedUser ? (resolvedUser.name || resolvedUser.username || 'User') : (upperStatus === 'UNKNOWN_USER' ? 'Unregistered Visitor' : (cleanId || 'Unknown')),
       email: resolvedUser ? (resolvedUser.email || '') : (isEmail ? cleanId : ''),
       phone: resolvedUser ? (resolvedUser.phone || '') : (!isEmail ? cleanId : ''),
       identifier: cleanId,
@@ -450,7 +783,7 @@
       ip_address: '127.0.0.1 (Browser Mock)',
       ipAddress: '127.0.0.1 (Browser Mock)',
       user_agent: (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent.slice(0, 255) : 'Browser',
-      status: String(status || 'SUCCESS').toUpperCase(),
+      status: upperStatus,
       details: details || ''
     };
 
@@ -732,65 +1065,65 @@
       localStorage.removeItem(STORAGE_KEYS.ACTIVE_OTP);
       localStorage.removeItem('foodwala_active_otp');
 
-      // Check if existing user
-      const users = initMockUsers();
+      // Check if existing user (reconciling legacy keys first)
+      const users = reconcileAllLocalUsers();
       const existing = users.find(u => normalizePhone(u.phone) === normalized);
 
       if (existing) {
-        existing.failedAttempts = 0;
-        existing.lockedUntil = 0;
-        existing.lastLogin = new Date().toISOString();
-        const exIdx = users.findIndex(u => normalizePhone(u.phone) === normalized);
-        if (exIdx > -1) users[exIdx] = existing;
-        setLocal(STORAGE_KEYS.MOCK_USERS, users);
+        const upserted = upsertMockUser({
+          ...existing,
+          phone: normalized,
+          authProvider: existing.authProvider || 'otp'
+        }, { silentPing: true, allowAdminRole: String(existing.role || '').toLowerCase() === 'admin' });
+        const safeUser = { ...(upserted.user || existing) };
+        delete safeUser.password;
+        delete safeUser.passwordHash;
+        delete safeUser.password_hash;
         const token = 'mock_jwt_token_' + Date.now();
         localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
-        setLocal(STORAGE_KEYS.CURRENT_USER, existing);
-        logLoginAttempt(normalized, 'SUCCESS_OTP', 'Mobile OTP Login', existing);
-        window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: existing }));
-        return { success: true, isNewUser: false, user: existing, token: token };
+        setLocal(STORAGE_KEYS.CURRENT_USER, safeUser);
+        logLoginAttempt(normalized, 'SUCCESS_OTP', 'Mobile OTP Login', safeUser);
+        window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: safeUser }));
+        return { success: true, isNewUser: false, user: safeUser, token: token };
       } else {
         // Return isNewUser = true so the client displays the Name input step
         return { success: true, isNewUser: true, phone: normalized };
       }
     },
 
-    // 8. Register Mobile User (Name step after new phone OTP)
+    // 8. Register Mobile User (Name step after new phone OTP — deduplicates by phone AND email)
     registerMobile: async function (data) {
       const normalized = normalizePhone(data.phone);
       const cleanName = (data.name || '').replace(/<[^>]*>?/gm, '').trim();
+      const cleanEmail = (data.email || '').trim().toLowerCase() || null;
 
       if (!cleanName || !normalized) {
         return { success: false, message: 'Your name is required to complete profile registration.' };
       }
 
-      const users = initMockUsers();
-      const nowIso = new Date().toISOString();
-      const newUser = {
-        userId: users.length + 1,
+      const upserted = upsertMockUser({
         name: cleanName,
         username: cleanName,
-        email: (data.email || '').trim().toLowerCase() || null,
+        email: cleanEmail,
         phone: normalized,
         role: 'customer',
         passwordHash: mockHash('MobileUser_' + Date.now()),
         address: (data.address || '').trim() || 'Bengaluru, Karnataka',
-        memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-        lastLogin: nowIso,
-        failedAttempts: 0,
-        lockedUntil: 0
-      };
+        authProvider: 'otp'
+      }, { silentPing: true });
 
-      users.push(newUser);
-      setLocal(STORAGE_KEYS.MOCK_USERS, users);
+      const safeUser = { ...upserted.user };
+      delete safeUser.password;
+      delete safeUser.passwordHash;
+      delete safeUser.password_hash;
 
       const token = 'mock_jwt_token_' + Date.now();
       localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
-      setLocal(STORAGE_KEYS.CURRENT_USER, newUser);
-      logLoginAttempt(normalized, 'SUCCESS_OTP', 'Mobile Profile Created', newUser);
-      window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: newUser }));
+      setLocal(STORAGE_KEYS.CURRENT_USER, safeUser);
+      logLoginAttempt(normalized, 'SUCCESS_OTP', upserted.isNew ? 'Mobile Profile Created' : 'Mobile OTP Login (Returning)', safeUser);
+      window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: safeUser }));
 
-      return { success: true, user: newUser, token: token };
+      return { success: true, user: safeUser, token: token };
     },
 
     // 9. Standard Signup (register.html)
@@ -841,26 +1174,32 @@
       const isPartnerRole = requestedRole === 'partner' || requestedRole === 'delivery_partner';
       const safeRole = isPartnerRole ? 'partner' : (requestedRole === 'restaurant' ? 'restaurant' : 'customer');
       const nowIso = new Date().toISOString();
+      const nextId = getNextUniqueUserId(users);
       const newUser = {
-        userId: users.length + 1,
+        id: nextId,
+        userId: nextId,
+        user_id: nextId,
         name: cleanName,
         username: cleanName,
         email: cleanEmail,
         phone: cleanPhone,
         role: safeRole,
+        status: 'Active',
         passwordHash: mockHash(password),
         address: (data.address || '').trim() || (isPartnerRole ? 'Bengaluru Delivery Hub' : 'Bengaluru, Karnataka'),
-        partnerId: isPartnerRole ? (users.length + 100) : undefined,
-        partner_id: isPartnerRole ? (users.length + 100) : undefined,
+        partnerId: isPartnerRole ? (nextId + 100) : undefined,
+        partner_id: isPartnerRole ? (nextId + 100) : undefined,
         vehicleNumber: isPartnerRole ? (data.vehicleNumber || 'KA-05-EV-4219') : undefined,
         vehicleType: isPartnerRole ? (data.vehicleType || 'Electric Scooter') : undefined,
         deliveryZone: data.deliveryZone || 'Koramangala & HSR',
         drivingLicense: data.drivingLicense || '',
         isAvailable: isPartnerRole ? 1 : undefined,
-        status: isPartnerRole ? 'AVAILABLE' : undefined,
         rating: isPartnerRole ? 4.9 : undefined,
         memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+        created_at: nowIso,
+        createdAt: nowIso,
         lastLogin: nowIso,
+        last_login: nowIso,
         failedAttempts: 0,
         lockedUntil: 0
       };
@@ -869,14 +1208,15 @@
       setLocal(STORAGE_KEYS.MOCK_USERS, users);
 
       const safeUser = {
+        id: newUser.userId,
         userId: newUser.userId,
         user_id: newUser.userId,
-        id: newUser.userId,
         name: newUser.name,
         username: newUser.username,
         email: newUser.email,
         phone: newUser.phone,
         role: newUser.role,
+        status: newUser.status,
         address: newUser.address,
         partnerId: newUser.partnerId,
         partner_id: newUser.partnerId,
@@ -884,7 +1224,10 @@
         vehicleType: newUser.vehicleType,
         deliveryZone: newUser.deliveryZone,
         addresses: [],
+        created_at: nowIso,
+        createdAt: nowIso,
         lastLogin: nowIso,
+        last_login: nowIso,
         memberSince: newUser.memberSince
       };
 
@@ -920,19 +1263,27 @@
       if (userIndex === -1 && (cleanEmail || normalizedPhone) && typeof findRestaurantManager === 'function') {
         const mgr = findRestaurantManager(cleanEmail || normalizedPhone);
         if (mgr) {
+          const mgrNowIso = new Date().toISOString();
           const newMgrUser = {
+            id: 1000 + mgr.id,
             userId: 1000 + mgr.id,
+            user_id: 1000 + mgr.id,
             name: mgr.name + ' Manager',
             username: mgr.name + ' Manager',
             email: mgr.email.toLowerCase(),
             phone: mgr.phone ? mgr.phone.replace(/[^0-9]/g, '').slice(-10) : ('99' + String(mgr.id).padStart(8, '0')),
             role: 'restaurant',
+            status: 'Active',
             restaurantId: mgr.id,
             restaurant_id: mgr.id,
             restaurantName: mgr.name,
             passwordHash: mockHash('Vishnu@143'),
             address: mgr.area + ', Bengaluru',
             memberSince: 'October 2026',
+            created_at: mgrNowIso,
+            createdAt: mgrNowIso,
+            lastLogin: null,
+            last_login: null,
             failedAttempts: 0,
             lockedUntil: 0
           };
@@ -1009,21 +1360,32 @@
         };
       }
 
-      // Password matches -> Reset failures
+      // Password matches -> Reset failures & normalize canonical user fields
+      const nowIso = new Date().toISOString();
+      user.id = user.id || user.userId || user.user_id;
+      user.userId = user.userId || user.id;
+      user.user_id = user.user_id || user.userId;
+      user.status = 'Active';
       user.failedAttempts = 0;
       user.lockedUntil = 0;
-      user.lastLogin = new Date().toISOString();
+      if (!user.created_at) user.created_at = user.createdAt || nowIso;
+      if (!user.createdAt) user.createdAt = user.created_at;
+      user.lastLogin = nowIso;
+      user.last_login = nowIso;
       users[userIndex] = user;
       setLocal(STORAGE_KEYS.MOCK_USERS, users);
 
       // Return clean user object WITHOUT password / passwordHash
       const safeUser = {
+        id: user.userId,
         userId: user.userId,
+        user_id: user.userId,
         name: user.name,
         username: user.username || user.name,
         email: user.email,
         phone: user.phone,
         role: user.role || 'customer',
+        status: user.status,
         restaurantId: user.restaurantId || user.restaurant_id || null,
         restaurant_id: user.restaurantId || user.restaurant_id || null,
         restaurantName: user.restaurantName || user.restaurant_name || null,
@@ -1031,6 +1393,10 @@
         partner_id: user.partnerId || user.partner_id || null,
         address: user.address || '',
         addresses: getLocal(`${STORAGE_KEYS.MOCK_ADDRESSES}_${user.userId}`, []),
+        created_at: user.created_at,
+        createdAt: user.createdAt,
+        lastLogin: user.lastLogin,
+        last_login: user.last_login,
         memberSince: user.memberSince || 'March 2026'
       };
 
@@ -1173,49 +1539,18 @@
       }
       const email = googleProfile.email.trim().toLowerCase();
       const name = googleProfile.name || email.split('@')[0];
-      const reqRole = String(googleProfile.role || 'customer').toLowerCase();
-      const role = ['customer', 'partner', 'restaurant'].includes(reqRole) ? reqRole : 'customer';
-      const picture = googleProfile.picture || '';
-      const googleSub = googleProfile.sub || '';
-      const nowIso = new Date().toISOString();
+      const upserted = upsertMockUser({
+        googleSub: googleProfile.sub || '',
+        name: name,
+        username: name,
+        email: email,
+        phone: googleProfile.phone || null,
+        role: googleProfile.role || 'customer',
+        authProvider: 'google',
+        picture: googleProfile.picture || ''
+      }, { silentPing: true });
 
-      const users = initMockUsers();
-      let matched = users.find(u => 
-        (googleSub && u.googleSub === googleSub) || 
-        (u.email || '').toLowerCase() === email
-      );
-
-      if (!matched) {
-        // Create new account for this verified Google user
-        matched = {
-          userId: Date.now(),
-          googleSub: googleSub,
-          name: name,
-          username: name,
-          email: email,
-          phone: googleProfile.phone || ('9' + Math.floor(100000000 + Math.random() * 900000000).toString()),
-          role: role,
-          authProvider: 'google',
-          picture: picture,
-          memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-          lastLogin: nowIso,
-          addresses: [],
-          failedAttempts: 0,
-          lockedUntil: 0
-        };
-        users.push(matched);
-        setLocal(STORAGE_KEYS.MOCK_USERS, users);
-      } else {
-        if (picture) matched.picture = picture;
-        if (googleSub) matched.googleSub = googleSub;
-        matched.lastLogin = nowIso;
-        matched.failedAttempts = 0;
-        matched.lockedUntil = 0;
-        matched.authProvider = 'google';
-        setLocal(STORAGE_KEYS.MOCK_USERS, users);
-      }
-
-      const safeUser = { ...matched };
+      const safeUser = { ...upserted.user };
       delete safeUser.password;
       delete safeUser.passwordHash;
       delete safeUser.password_hash;
@@ -1223,7 +1558,7 @@
       const token = 'mock_google_token_' + Date.now();
       setLocal(STORAGE_KEYS.CURRENT_USER, safeUser);
       localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
-      logLoginAttempt(email, 'SUCCESS_GOOGLE', 'Google Sign-In', safeUser);
+      logLoginAttempt(email, 'SUCCESS_GOOGLE', upserted.isNew ? 'Google Sign-Up' : 'Google Sign-In', safeUser);
       window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: safeUser }));
       return { success: true, user: safeUser, token: token };
     },
@@ -1235,39 +1570,18 @@
       }
       const email = (fbProfile.email || (fbProfile.id + '@facebook.foodwala.com')).trim().toLowerCase();
       const name = fbProfile.name || email.split('@')[0];
-      const reqRole = String(fbProfile.role || 'customer').toLowerCase();
-      const role = ['customer', 'partner', 'restaurant'].includes(reqRole) ? reqRole : 'customer';
-      const nowIso = new Date().toISOString();
+      const upserted = upsertMockUser({
+        fbId: fbProfile.id ? String(fbProfile.id) : '',
+        name: name,
+        username: name,
+        email: email,
+        phone: fbProfile.phone || null,
+        role: fbProfile.role || 'customer',
+        authProvider: 'facebook',
+        picture: fbProfile.picture || ''
+      }, { silentPing: true });
 
-      const users = initMockUsers();
-      let matched = users.find(u => (u.email || '').toLowerCase() === email);
-      if (!matched) {
-        matched = {
-          userId: Date.now(),
-          name: name,
-          username: name,
-          email: email,
-          phone: fbProfile.phone || '',
-          role: role,
-          authProvider: 'facebook',
-          picture: fbProfile.picture || '',
-          memberSince: new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
-          lastLogin: nowIso,
-          addresses: [],
-          failedAttempts: 0,
-          lockedUntil: 0
-        };
-        users.push(matched);
-      } else {
-        matched.lastLogin = nowIso;
-        matched.failedAttempts = 0;
-        matched.lockedUntil = 0;
-        matched.authProvider = 'facebook';
-        if (fbProfile.picture) matched.picture = fbProfile.picture;
-      }
-      setLocal(STORAGE_KEYS.MOCK_USERS, users);
-
-      const safeUser = { ...matched };
+      const safeUser = { ...upserted.user };
       delete safeUser.password;
       delete safeUser.passwordHash;
       delete safeUser.password_hash;
@@ -1275,7 +1589,7 @@
       const token = 'mock_fb_token_' + Date.now();
       setLocal(STORAGE_KEYS.CURRENT_USER, safeUser);
       localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token);
-      logLoginAttempt(email, 'SUCCESS_FACEBOOK', 'Facebook Sign-In', safeUser);
+      logLoginAttempt(email, 'SUCCESS_FACEBOOK', upserted.isNew ? 'Facebook Sign-Up' : 'Facebook Sign-In', safeUser);
       window.dispatchEvent(new CustomEvent('foodwala:authChanged', { detail: safeUser }));
       return { success: true, user: safeUser, token: token };
     },
@@ -1512,16 +1826,20 @@
     },
 
     // 19. Admin Audits
+    reconcileUsers: reconcileAllLocalUsers,
+    upsertUser: upsertMockUser,
+
     getAdminUsers: async function () {
-      const users = initMockUsers();
+      const users = reconcileAllLocalUsers();
       let allOrders = [];
       try {
         const ordRes = await this.getAdminOrders();
         allOrders = (ordRes && ordRes.orders) || [];
       } catch (e) {}
 
+      const nowMs = Date.now();
       const mapped = users.map(u => {
-        const uId = u.userId;
+        const uId = u.userId ?? u.user_id ?? u.id;
         const uEmail = (u.email || '').toLowerCase();
         const uPhone = normalizePhone(u.phone || '');
 
@@ -1534,28 +1852,44 @@
 
         const totalOrders = userOrders.length;
         const totalSpent = userOrders.reduce((sum, o) => sum + (Number(o.total_amount || o.totalAmount || o.grandTotal || o.total) || 0), 0);
+        const isLocked = Boolean(u.lockedUntil && new Date(u.lockedUntil).getTime() > nowMs);
+        const createdAt = u.created_at || u.createdAt || null;
+        const lastLogin = u.lastLogin || u.last_login || null;
 
         return {
-          user_id: u.userId,
-          userId: u.userId,
+          id: uId,
+          user_id: uId,
+          userId: uId,
           username: u.username || u.name,
           name: u.name || u.username,
-          email: u.email,
-          phone: u.phone,
+          email: u.email || null,
+          phone: u.phone || null,
           role: (u.role || 'customer').toLowerCase(),
-          total_orders: totalOrders > 0 ? totalOrders : (u.role === 'customer' ? 1 : 0),
-          totalOrders: totalOrders > 0 ? totalOrders : (u.role === 'customer' ? 1 : 0),
-          total_spent: totalSpent > 0 ? totalSpent : (u.role === 'customer' ? 450.00 : 0),
-          totalSpent: totalSpent > 0 ? totalSpent : (u.role === 'customer' ? 450.00 : 0),
-          last_login: u.lastLogin || null,
-          lastLogin: u.lastLogin || null,
+          status: isLocked ? 'Locked' : (u.status || 'Active'),
+          created_at: createdAt,
+          createdAt: createdAt,
+          total_orders: totalOrders,
+          totalOrders: totalOrders,
+          total_spent: totalSpent,
+          totalSpent: totalSpent,
+          last_login: lastLogin,
+          lastLogin: lastLogin,
           failed_attempts: u.failedAttempts || 0,
           failedAttempts: u.failedAttempts || 0,
           locked_until: u.lockedUntil || null,
           lockedUntil: u.lockedUntil || null
         };
       });
-      return { success: true, users: mapped };
+
+      // Sort recently active / newly created users to the top so new signups are immediately visible
+      mapped.sort((a, b) => {
+        const ta = Math.max(a.last_login ? new Date(a.last_login).getTime() : 0, a.created_at ? new Date(a.created_at).getTime() : 0);
+        const tb = Math.max(b.last_login ? new Date(b.last_login).getTime() : 0, b.created_at ? new Date(b.created_at).getTime() : 0);
+        if (tb !== ta) return tb - ta;
+        return Number(b.user_id || 0) - Number(a.user_id || 0);
+      });
+
+      return { success: true, users: mapped, totalUsers: mapped.length };
     },
 
     getAdminOrders: async function () {
